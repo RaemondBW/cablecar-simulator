@@ -4,6 +4,17 @@ import { Sound } from '../src/sound.js'
 import { Run, controls } from '../src/simulation.js'
 import { buildLine, routes } from '../src/lines.js'
 
+test('the sound check waits for playback even when the bell is queued at time zero', () => {
+  const sound = Object.create(Sound.prototype)
+  sound.ctx = { state: 'suspended', currentTime: 0 }
+  const strike = { when: 0, force: 0.84 }
+  sound.strikes = [strike]
+  assert.equal(sound.takeStrike(), false)
+  sound.ctx.state = 'running'
+  assert.equal(sound.takeStrike(), strike)
+  assert.equal(sound.takeStrike(), false)
+})
+
 test('requests and clearance are silent, manual single and double strikes still sound', () => {
   const audio = []
   const events = []

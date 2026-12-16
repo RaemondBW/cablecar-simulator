@@ -232,6 +232,10 @@ for (const mouse of [false, true])
       }
       const grip = mouse ? { grip: 0.4 } : { KeyW: 0.4 }
       const track = mouse ? { track: 0.65 } : { KeyD: 0.65 }
+      tryLever({ ...grip, ...track, Space: 1 })
+      assert.equal(guide.stage, 'sound')
+      assert.equal(game.grip + game.track + game.foot, 0)
+      guide.index++
       tryLever({ ...grip, ...track })
       assert.equal(guide.stage, 'grip')
       assert.equal(game.grip, 0.4)
@@ -353,12 +357,12 @@ test('passengers react to actual braking and the penalty applies to that stop', 
 
 test('the control guide can be read without moving the controls', () => {
   const guide = new LeverGuide()
-  assert.equal(guide.count, 3)
-  for (const [i, key] of ['KeyW', 'KeyD', 'Space'].entries()) {
+  assert.equal(guide.count, 4)
+  for (const [i, key] of ['KeyB', 'KeyW', 'KeyD', 'Space'].entries()) {
     guide.index = i
     assert.equal(guide.lesson.key, key)
     assert.ok(guide.lesson.text.length > 0)
-    assert.equal(guide.last, i === 2)
+    assert.equal(guide.last, i === 3)
   }
 })
 

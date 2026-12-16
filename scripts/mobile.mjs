@@ -41,8 +41,31 @@ try {
   })
   await page.goto(pathToFileURL('dist/Cable Car Simulator.html').href)
   await page.waitForSelector('#load', { state: 'detached' })
-  await page.tap('#sound')
+  await page.waitForSelector('#lesson[data-stage=sound]')
+  assert.equal(await page.evaluate(() => window.strikes), 0)
+  assert.ok(await page.locator('#continue').isHidden())
+  await page.tap('#testBell')
   await page.waitForSelector('#sound[aria-label="Mute sound"]')
+  await page.waitForSelector('#continue')
+  await page.waitForFunction(() => window.strikes === 1 && window.peak > 0.01)
+  await page.tap('#testBell')
+  await page.waitForFunction(() => window.strikes === 2)
+  await page.tap('#sound')
+  assert.ok(await page.locator('#continue').isHidden())
+  await page.waitForTimeout(330)
+  await page.evaluate(() => {
+    window.peak = 0
+  })
+  await page.waitForTimeout(160)
+  assert.ok(await page.evaluate(() => window.peak < 0.001))
+  await page.tap('#testBell')
+  await page.waitForFunction(() => window.strikes === 3 && window.peak > 0.01)
+  await page.tap('#continue')
+  await page.waitForSelector('#lesson[data-stage=grip]')
+  await page.evaluate(() => {
+    window.strikes = 0
+  })
+  console.log('Touch sound check, replay, mute and re-enable OK')
   await page.tap('#practice')
   await page.waitForTimeout(550)
   await page.evaluate(() => {

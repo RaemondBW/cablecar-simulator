@@ -60,7 +60,19 @@ try {
     await page.mouse.down()
     await page.mouse.move(x, y + travel, { steps: 5 })
   }
+  await stage('sound')
+  assert.equal(await page.locator('#sound.target').count(), 1)
+  assert.ok(await page.locator('#continue').isHidden())
+  assert.equal(await page.evaluate(() => gongs.length), 0)
+  await page.keyboard.press('b')
+  await page.waitForSelector('#continue')
+  assert.equal(await page.evaluate(() => gongs.length), 1)
+  await page.click('#continue')
   await stage('grip')
+  assert.equal(await page.locator('#sound.target').count(), 0)
+  await page.evaluate(() => {
+    window.gongs.length = 0
+  })
   assert.equal(await page.locator('#meters .target #grip').count(), 1)
   await page.locator('[data-key="KeyB"]').dblclick({ delay: 14 })
   await stage('grip')
@@ -138,9 +150,14 @@ try {
   assert.equal(await page.textContent('dialog h2'), 'Slot brake set')
   await page.getByText('Choose a run', { exact: true }).click()
   await page.click('[data-action="tutorial"]')
+  await stage('sound')
+  await page.click('#playMuted')
   await stage('grip')
   await page.click('[data-key="Double"]')
   await stage('grip')
+  assert.equal(await page.getAttribute('#sound', 'aria-label'), 'Enable sound')
+  await page.click('#sound')
+  await page.waitForSelector('#sound[aria-label="Mute sound"]')
   await page.click('#skip')
   if (process.argv.includes('--service')) {
     await page.keyboard.press('a')
@@ -228,6 +245,24 @@ try {
   }
   assert.deepEqual(errors, [])
   console.log('Mobile bounds OK, no browser errors')
+  await page.addInitScript(() => {
+    window.AudioContext = class {
+      constructor() {
+        throw new Error('Audio device unavailable')
+      }
+    }
+    localStorage.clear()
+  })
+  await page.reload()
+  await page.waitForSelector('#load', { state: 'detached' })
+  await stage('sound')
+  await page.click('#testBell')
+  await page.getByText(/Sound hasn’t started/).waitFor()
+  assert.ok(await page.locator('#continue').isHidden())
+  await page.click('#playMuted')
+  await stage('grip')
+  assert.deepEqual(errors, [])
+  console.log('Blocked audio still allows the muted tutorial')
 } finally {
   await browser.close()
   await server.close()

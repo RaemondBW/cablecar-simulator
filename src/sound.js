@@ -33,7 +33,13 @@ export class Sound {
     try {
       if (navigator.audioSession) navigator.audioSession.type = 'playback'
     } catch {}
-    const ctx = (this.ctx = new Audio())
+    try {
+      this.ctx = new Audio()
+    } catch {
+      // A blocked audio device must not prevent a muted lesson or a later retry.
+      return
+    }
+    const ctx = this.ctx
     // Resume inside the gesture, before fetching or decoding can yield.
     ctx.resume().catch(() => {})
     const unlock = ctx.createBufferSource()
@@ -113,7 +119,9 @@ export class Sound {
     this.strikes.length = 0
   }
   takeStrike() {
-    if (!this.strikes.length || this.strikes[0].when > this.ctx.currentTime) return false
+    // WebKit can schedule the first gong at time zero before playback starts.
+    if (!this.strikes.length || this.ctx.state !== 'running') return false
+    if (this.strikes[0].when > this.ctx.currentTime) return false
     return this.strikes.shift()
   }
   async impact() {

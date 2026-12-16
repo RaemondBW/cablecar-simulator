@@ -769,7 +769,8 @@ summary {
   gap: 8px;
   margin-top: 12px;
 }
-#lessonBack {
+#lessonBack,
+#testBell:not(.continue) {
   background: #ffffff18;
   padding: 0 14px;
   border-radius: 10px;
@@ -786,6 +787,45 @@ summary {
 }
 #lesson .continue:hover {
   background: #ffe5b4;
+}
+#lesson #continue[hidden] {
+  display: none;
+}
+#testBell {
+  gap: 7px;
+  min-height: 44px;
+}
+#testBell svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+#playMuted {
+  width: 100%;
+  min-height: 40px;
+  margin: 4px 0 -8px;
+  border-radius: 9px;
+  font-size: 13px;
+  color: #dddcd8;
+}
+#sound.target {
+  color: var(--gold);
+  box-shadow:
+    0 0 0 2px var(--gold),
+    0 0 16px #ffc35466;
+}
+@media (max-height: 560px) {
+  .training #lesson[data-stage='sound'] {
+    width: min(330px, 65vw);
+  }
+  #testBell:not(.continue) {
+    padding: 0 9px;
+    font-size: 12px;
+  }
+  #playMuted {
+    margin-top: 0;
+    min-height: 34px;
+  }
 }
 .training:not(.practice, .turning) #shade {
   opacity: 0.24;

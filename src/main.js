@@ -278,21 +278,28 @@ function resetKeys() {
   yaw = pitch = 0
   document.querySelectorAll('.on').forEach((o) => o.classList.remove('on'))
 }
+function soundPlaying() {
+  return sound.enabled && sound.ctx?.state === 'running'
+}
 function soundIcon() {
-  const playing = sound.enabled && sound.ctx?.state === 'running'
+  const playing = soundPlaying()
   const button = $('#sound')
   button.innerHTML = icon(playing ? 'volume-2' : 'volume-x')
   button.setAttribute('aria-label', playing ? 'Mute sound' : 'Enable sound')
   button.title = playing ? 'Mute sound (M)' : 'Enable sound (M)'
   icons()
+  if (tutorial?.stage === 'sound') updateSoundCheck()
 }
 let unlockTap = false
-function mute() {
-  sound.enabled = unlockTap || !sound.enabled || sound.ctx?.state !== 'running'
+function setSound(enabled) {
+  sound.enabled = enabled
   unlockTap = false
   if (sound.enabled) sound.start()
   if (sound.ctx) sound.ctx.onstatechange = soundIcon
   soundIcon()
+}
+function mute() {
+  setSound(unlockTap || !soundPlaying())
 }
 // A touch pointerdown can precede browser activation. Retry on touchend
 // and on later gestures after an iOS audio interruption or a tab switch.
@@ -300,6 +307,7 @@ for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click'])
   window.addEventListener(
     type,
     (e) => {
+      if (e.target.closest?.('#playMuted')) return
       if (type === 'pointerdown')
         unlockTap = !!e.target.closest?.('#sound') && sound.ctx?.state !== 'running'
       if (sound.enabled && sound.ctx?.state !== 'running') {
@@ -585,6 +593,24 @@ function touchAdvice(text) {
   if (text.includes('<b>R</b>')) return 'Tap here for a cable pickup'
   return text.replaceAll('<b>Space</b>', '<b>Foot brake</b>')
 }
+function updateSoundCheck() {
+  const test = $('#testBell')
+  if (!test) return
+  const playing = soundPlaying()
+  if (!playing) tutorial.bellTested = false
+  const tested = tutorial.bellTested
+  $('#lesson h3').textContent = tested ? 'Did you hear the bell?' : tutorial.lesson.title
+  $('#lesson p').textContent = tested
+    ? 'If it was quiet, turn up your media volume and ring again. Use the highlighted speaker to mute or restore sound.'
+    : tutorial.lesson.text
+  test.querySelector('span').textContent = tested
+    ? 'Ring again'
+    : playing
+      ? 'Ring the bell'
+      : 'Enable sound & ring bell'
+  test.classList.toggle('continue', !tested)
+  $('#continue').hidden = !tested
+}
 function lessonCard() {
   const el = $('#lesson')
   const status = tutorial ? [mobile.matches, tutorial.stage].join('/') : 'off'
@@ -592,6 +618,7 @@ function lessonCard() {
   lessonStamp = status
   el.hidden = !tutorial
   document.body.classList.toggle('training', !!tutorial)
+  $('#sound').classList.toggle('target', tutorial?.stage === 'sound')
   $('#inspect').classList.toggle('target', tutorial?.stage === 'grip')
   $('#brake')
     .closest('div')
@@ -605,26 +632,52 @@ function lessonCard() {
   }
   const { title, text, shortcut } = tutorial.lesson
   const { index, count, last } = tutorial
+  const check = tutorial.stage === 'sound'
   el.dataset.stage = tutorial.stage
   const cue = mobile.matches ? (tutorial.stage === 'foot' ? 'Hold Foot brake' : 'Try a pull') : shortcut
   const button = last ? (savedRide ? 'Return to my run' : 'Start driving') : 'Next control →'
   el.innerHTML = `
-    <div class="lessonTop"><span>Control ${index + 1} of ${count}</span>
+    <div class="lessonTop"><span>Step ${index + 1} of ${count}</span>
       <button id="skip">Skip tutorial</button>
     </div>
     <div class="lessonMeter">${Array.from({ length: count }, (_, i) => '<i class="' + (i <= index ? 'filled' : '') + '"></i>').join('')}</div>
     <div aria-live="polite"><h3>${title}</h3><p>${text}</p></div>
-    <div class="cue">${cue} · Car paused</div>
+    ${check ? '' : `<div class="cue">${cue} · Car paused</div>`}
     <div class="lessonNav">
       ${index ? '<button id="lessonBack">Back</button>' : ''}
-      <button id="continue" class="continue">${button}</button>
-    </div>`
+      ${check ? `<button id="testBell">${icon('bell-ring')}<span></span></button>` : ''}
+      <button id="continue" class="continue">${check ? 'I heard it →' : button}</button>
+    </div>
+    ${check ? '<button id="playMuted">Continue muted</button>' : ''}`
   function changeControl(step) {
     resetKeys()
     run.grip = run.track = run.foot = 0
     tutorial.index = index + step
   }
   $('#skip').onclick = exitLesson
+  if (check) {
+    updateSoundCheck()
+    icons()
+    $('#testBell').onclick = async (event) => {
+      const button = event.currentTarget
+      setSound(true)
+      try {
+        await sound.ring(1)
+        // The first tap may still be resuming the device after the sample loads.
+        if (sound.ctx?.state === 'suspended') await new Promise((resolve) => setTimeout(resolve, 800))
+        if (soundPlaying()) return
+      } catch {
+        // Loading or decoding the gong can fail even with a running audio context.
+      }
+      if (button.isConnected && sound.enabled)
+        $('#lesson p').textContent =
+          'Sound hasn’t started. Check your browser’s audio settings, then try again or continue muted.'
+    }
+    $('#playMuted').onclick = () => {
+      setSound(false)
+      changeControl(1)
+    }
+  }
   if (index) $('#lessonBack').onclick = () => changeControl(-1)
   $('#continue').onclick = last ? exitLesson : () => changeControl(1)
 }
@@ -837,7 +890,7 @@ function lessonOption() {
       'tutorial',
       'play',
       tutorial ? 'Restart tutorial' : 'Driving tutorial',
-      'Try the grip, track brake and foot brake while parked.',
+      'Check the bell sound, then try the grip and both brakes while parked.',
     ) +
     option(
       'table',
@@ -1520,6 +1573,10 @@ async function init() {
       while ((strike = sound.takeStrike())) {
         pull.strike(strike.force)
         if (pull.practice) markStrike(strike)
+        else if (tutorial?.stage === 'sound' && soundPlaying()) {
+          tutorial.bellTested = true
+          updateSoundCheck()
+        }
         buttonFor('KeyB').animate([{ filter: 'brightness(2.6)' }, { filter: 'none' }], { duration: 180 })
       }
       const stamp = [

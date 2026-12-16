@@ -12,6 +12,8 @@ To run from source, use Node.js 22.12 or newer and run `npm ci` followed by `npm
 
 ### First departure
 
+The sound check comes first. Select **Enable sound & ring bell** to play one strike, then **I heard it** to continue. If you hear nothing, raise your media volume and select **Ring again**. The highlighted speaker or **M** toggles sound. **Continue muted** keeps the rest of the tutorial available without audio.
+
 The tutorial highlights the grip, track brake and foot brake one at a time while the car stays still. Select **Next control** to advance. The view tips down to show the pedal. Hold it, the **Foot brake** button or **Space** to try the wheel brake. Select **Start driving** to begin at Lombard. To replay it, choose **Driving tutorial** from the book, pause menu or route list. You can return to a suspended run when you leave the lesson.
 
 1. Pull the center lever down and keep holding it, or hold **W**. Start with a quarter pull. The parked brake eases off as pressure builds. Pull farther to transmit more force. A light grip can slip on a descent. The grip meter reads **Held** once your speed matches the 9.5 mph cable.

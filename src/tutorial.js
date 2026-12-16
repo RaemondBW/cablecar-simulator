@@ -2,6 +2,12 @@ import { controls } from './simulation.js'
 
 const lessons = [
   {
+    id: 'sound',
+    key: 'KeyB',
+    title: 'Turn up your volume',
+    text: 'Ring the bell to check your sound. As you drive, listen for the grip slipping, the brakes squealing and passengers reacting to hard stops.',
+  },
+  {
     id: 'grip',
     key: 'KeyW',
     title: 'Grip lever',
@@ -26,6 +32,7 @@ const lessons = [
 
 export class LeverGuide {
   index = 0
+  bellTested = false
   get lesson() {
     return lessons[this.index]
   }
