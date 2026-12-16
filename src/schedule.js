@@ -37,11 +37,23 @@ export class Schedule {
           (stop.d - z.pickup) * run.direction > 0,
       )
       const recovery = pickups.reduce((t, z) => t + (z.pickup === from ? 3 : 8), 0)
+      // Allow for the walking-speed bend into or out of Victorian Park.
+      const approach = run.line.blocks.some((b) => b.parkEntrance && (b.d - from) * (b.d - stop.d) < 0)
+        ? 38 / cableSpeed
+        : 0
       const start = target + (i ? dwell : 0)
       // Budget for a typical mix of cut-ins without revealing which
       // intersections will actually be blocked on this trip.
       const traffic = run.line.route.practice ? 0 : distance * 0.045
-      target = start + distance / cableSpeed + 4 + crossings * 7 + (drift ? 4 : 0) + recovery + traffic
+      target =
+        start +
+        distance / cableSpeed +
+        4 +
+        crossings * 7 +
+        (drift ? 4 : 0) +
+        recovery +
+        traffic +
+        approach
       const row = {
         name: stop.landmark ? stop.name + ' · ' + stop.landmark : stop.name,
         distance,

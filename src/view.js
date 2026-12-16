@@ -55,7 +55,7 @@ export async function view(canvas) {
     deckRing: () => world.deckRing(camera),
     deckPoint: (x, y) => world?.deckPoint(camera, x, y),
     handle: cab.handle,
-    draw(run, pull, yaw, pitch, emergencyPull, turn, lessonKey) {
+    draw(run, pull, yaw, pitch, emergencyPull, turn, lessonKey, overlook) {
       if (line !== run.line) {
         world?.dispose()
         line = run.line
@@ -121,7 +121,17 @@ export async function view(canvas) {
         turn ? (run.direction > 0 ? line.end : 0) : run.s + run.direction * 19,
         run.branch,
       )
-      sun.target.position.set(target.x, target.y, target.z)
+      if (overlook) {
+        // A parked look down the crooked block from above the eastern curb.
+        const east = (d, h) => {
+          const q = line.at(overlook.d, d)
+          return new T.Vector3(q.x, q.y + h, q.z)
+        }
+        const portrait = camera.aspect < 0.95
+        camera.position.copy(east(portrait ? -1 : -4, portrait ? 21 : 18))
+        camera.lookAt(east(47, portrait ? -15 : -14))
+        sun.target.position.copy(east(33, -6))
+      } else sun.target.position.set(target.x, target.y, target.z)
       for (const axis of [right, up]) {
         const d = sun.target.position.dot(axis)
         sun.target.position.addScaledVector(axis, Math.round(d / texel) * texel - d)
@@ -131,7 +141,7 @@ export async function view(canvas) {
       sparks(run, reducedMotion.matches)
       renderer.clear()
       renderer.render(scene, camera)
-      if (turn) return
+      if (turn || overlook) return
       cab.draw(renderer, run, pull, look, nod, emergencyPull, lean, head, lessonKey)
     },
   }

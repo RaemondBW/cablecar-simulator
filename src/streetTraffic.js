@@ -15,7 +15,14 @@ const slope = (t) => (t > 0 && t < 1 ? 6 * t * (1 - t) : 0)
 export function curbActivity(line, i, dir) {
   const b = line.blocks[i],
     next = line.blocks[i + 1]
-  if (!next || line.route.practice || (i === 0 && line.track.market) || (b.landmark && dir > 0)) return
+  if (
+    !next ||
+    b.parkEntrance ||
+    line.route.practice ||
+    (i === 0 && line.track.market) ||
+    (b.landmark && dir > 0)
+  )
+    return
   // Leave the full descent available for the Bush rollback exercise.
   if (b.street === 'Powell' && b.cross === 'Bush') return
   const n = i - line.blocks.findIndex((b) => b.cross === 'Lombard')
@@ -115,8 +122,8 @@ class Lane {
     this.signals = dir > 0 ? signals : [...signals].reverse()
     this.ellis = line.track.market ? line.blocks[1].d : null
     this.low = (this.ellis ?? 0) - 65
-    this.high = line.end + 64
-    this.terminal = line.track.terminal ? line.end : null
+    this.high = line.roadEnd + 64
+    this.terminal = line.track.terminal ? line.roadEnd : null
     this.cars = []
     this.waiting = []
     this.doubles = []
@@ -153,8 +160,8 @@ class Lane {
     if (dir < 0) this.doubles.reverse()
     // Leader first. Leave junctions and the approaches to obstructions empty.
     for (
-      let s = dir > 0 ? line.end - 35 : (this.ellis ?? 0) + 53;
-      s >= (this.ellis ?? 0) && s <= line.end;
+      let s = dir > 0 ? line.roadEnd - 35 : (this.ellis ?? 0) + 53;
+      s >= (this.ellis ?? 0) && s <= line.roadEnd;
       s -= dir * (79 + (this.serial % 4) * 12)
     ) {
       if (
@@ -189,6 +196,7 @@ class Lane {
       const block = line.blocks[i],
         approach = line.blocks[i - this.dir]
       if (
+        (block.street === 'Hyde' && block.cross === 'Lombard') ||
         block.turn ||
         approach.turn ||
         block.cross === 'Ellis' ||
@@ -491,14 +499,22 @@ export function streetPose(line, car) {
     lateral = offset,
     steer = car.steer
   const atMarket = line.track.market && s < line.blocks[1].d + 10
-  if (atMarket || (line.track.terminal && s > line.end - 10)) {
+  if (atMarket || (line.track.terminal && s > line.roadEnd - 10)) {
     const sign = atMarket ? -1 : 1
-    const corner = atMarket ? line.blocks[1].d + 10 : line.end - 10
+    const corner = atMarket ? line.blocks[1].d + 10 : line.roadEnd - 10
     const distance = (s - corner) * sign
     const angle = Math.min(Math.PI / 2, distance / 6)
     along = corner + sign * 6 * Math.sin(angle)
     lateral += 6 * (1 - Math.cos(angle)) + Math.max(0, distance - 3 * Math.PI)
     steer -= dir * sign * angle
+  }
+  // At Beach only the rails curve into the park. Cars stay on the street grid.
+  if (line.roadEnd < line.end && along > line.roadEnd - 16) {
+    const p = line.at(line.roadEnd - 16, middle + lateral * dir)
+    const distance = along - (line.roadEnd - 16)
+    p.x += Math.sin(p.a) * distance
+    p.z -= Math.cos(p.a) * distance
+    return { ...p, steer }
   }
   const p = line.at(along, middle + lateral * dir)
   if (along < 0) p.z -= along

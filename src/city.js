@@ -1,5 +1,14 @@
+import { unionSquare, lombard, signalTower } from './landmarks.js'
+import { aquaticPark, taylorPlaza } from './waterfront.js'
 import { cablePlan } from './cable.js'
-import { paving, powellPlaza, boardingLine, marketDeck, marketCrew, marketCamera } from './powell.js'
+import {
+  paving,
+  powellPlaza,
+  boardingLine,
+  turntableDeck,
+  turntableCrew,
+  turntableCamera,
+} from './powell.js'
 import { frontage, streetscape } from './architecture.js'
 import { curbActivity, streetPose } from './streetTraffic.js'
 import { muniBus, courier } from './transit.js'
@@ -140,6 +149,22 @@ export function city(scene, line, t) {
     stop: sign('CABLE CAR', '#793129', '#ffebb2', 320, 102, 0.48),
     letgo: sign('LET GO', '#312d2b', '#ffd93d'),
     terminal: sign(line.route.from.toUpperCase(), '#25473b', '#fff2c8', 670, 105, 0.57),
+    destinationBoard: sign(
+      line.route.name === 'Powell–Mason' ? 'POWELL  AND  MASON' : 'POWELL  AND  HYDE',
+      '#6e221c',
+      '#ffe199',
+      660,
+      162,
+      0.59,
+    ),
+    terminusBoard: sign(
+      line.route.name === 'Powell–Mason' ? 'BAY & TAYLOR' : 'BEACH & HYDE',
+      '#6e221c',
+      '#fff2d6',
+      512,
+      100,
+      0.68,
+    ),
     car: sign(line.route.name.replace('–', ' & ').toUpperCase(), '#501918', '#ffe6a5', 720, 80, 0.73),
   }
   const signCache = {}
@@ -152,6 +177,15 @@ export function city(scene, line, t) {
   // turning intersections with the two unused arms of the street grid.
   function junction(block, b, i) {
     const p = place(block, line, b.d, 0, false)
+    const crooked = b.street === 'Hyde' && b.cross === 'Lombard'
+    if (crooked) {
+      paving(mats)
+      lombard(group(p, middle, 0, 0), mats, (car, kind, shade) => {
+        shadow(car, mats.shade, 3.4, 6)
+        car.updateWorldMatrix(true, false)
+        block.parked.push({ matrix: car.matrixWorld.clone(), kind, shade })
+      })
+    }
     if (b.turn) {
       const before = line.at(b.d - 16)
       p.position.set(
@@ -169,6 +203,21 @@ export function city(scene, line, t) {
       box(street, 0xcba952, 0, -0.026, -73, 0.095, 0.006, 122)
       for (const side of [-1, 1]) {
         box(street, mats.walk, side * 10.3, -0.028, -67.6, 4.66, 0.26, 112)
+        // Do not fill the sides of landmark blocks with generic storefronts.
+        if (
+          angle < 0 &&
+          b.street === 'California' &&
+          (['Mason', 'Taylor'].includes(b.cross) ||
+            (b.cross === 'Powell' && side === -1) ||
+            (b.cross === 'Jones' && side === 1))
+        )
+          continue
+        if (
+          angle < 0 &&
+          b.street === 'Powell' &&
+          ((b.cross === 'Geary' && side === -1) || (b.cross === 'Post' && side === 1))
+        )
+          continue
         for (let j = b.turn ? 0 : 1; j < 7; j++) {
           const h = (downtown ? 17 : 9) + ((i * 7 + j * 3 + side) % 6)
           const wall = group(street, side * 12.54, 0, -19 - j * 13)
@@ -206,8 +255,8 @@ export function city(scene, line, t) {
           plane(street, mats.tree, side * 9.28, 4.45, -26, 10, 9)
         }
       }
-      for (let j = -1; j <= 1; j++)
-        plane(street, mats.shop, j * 14, 9, -127, 14, 18, (j + 1) / 3, 0, 1 / 3, 1)
+      for (let j = -3; j <= 3; j++)
+        plane(street, mats.shop, j * 14, 9, -127, 14, 18, ((j + 3) % 3) / 3, 0, 1 / 3, 1)
     }
     if (b.turn) {
       box(p, mats.road, 0, -0.248, 0, 44, 0.382, 44)
@@ -215,7 +264,7 @@ export function city(scene, line, t) {
       avenue((Math.sign(b.turn) * Math.PI) / 2)
     } else {
       avenue(Math.PI / 2)
-      avenue(-Math.PI / 2)
+      if (!crooked) avenue(-Math.PI / 2)
     }
   }
   // Fill the view beyond the first stop when returning. Market ends in
@@ -229,7 +278,7 @@ export function city(scene, line, t) {
     }
     const p = group(block)
     p.rotation.y = Math.PI
-    box(p, mats.road, 1.6, -0.125, -45, 172, 0.23, 90)
+    box(p, mats.road, 1.6, -0.125, -49, 172, 0.23, 82)
     for (const x of [0, 3.2]) {
       for (const dx of [-0.54, 0, 0.54])
         box(p, dx === 0 ? 0x201f1c : mats.rail, x + dx, 0.013, -41, 0.077, 0.02, 82)
@@ -264,15 +313,32 @@ export function city(scene, line, t) {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
       return seed / 4294967296
     }
-    const railEnd = start === line.end ? start + 6 : end
+    const park = b.parkEntrance
+    const taylor = start === line.end && line.route.to === 'Taylor & Bay'
+    const crooked = b.street === 'Hyde' && b.cross === 'Lombard'
+    if (start === line.end && line.roadEnd < line.end) return block
+    const railEnd = start === line.end ? start + (taylor ? 0 : 6) : end
     const road = (mat, x, w, h, r = 6) =>
       strip(block, line, mat, start, mat === mats.road ? end : railEnd, x, w, h, r)
     const mall = i === 0 && line.track.market
-    if (mall) {
+    if (park) {
+      paving(mats)
+      const shore = place(block, line, start - 16, middle, false)
+      shore.translateZ(-16)
+      const plaza = place(block, line, line.end, middle, false)
+      plaza.translateZ(-deckDistance)
+      aquaticPark(shore, plaza, mats)
+      strip(block, line, mats.cobbles, start, end, middle, 8.12, 0.003, 2.9)
+    } else if (mall) {
       paving(mats)
       strip(block, line, mats.brick, 0, end - 9, middle, 25, 0, 3.15)
       strip(block, line, mats.paver, 0, end - 9, middle, 6.46, 0.003, 3.15)
       strip(block, line, mats.road, end - 9, end, middle, 15.6, 0, 7)
+    } else if (taylor) {
+      const plaza = place(block, line, line.end, middle, false)
+      plaza.translateZ(-deckDistance)
+      taylorPlaza(plaza, mats)
+      road(mats.road, middle, 15.6, 0, 7)
     } else road(mats.road, middle, 15.6, 0, 7)
     // The common lead has just one pair of stock rails. Beyond the points
     // the rails, slot and hardware follow the same paths as the wheelsets.
@@ -284,12 +350,13 @@ export function city(scene, line, t) {
     for (let k = 1; k < cuts.length; k++) {
       const lo = cuts[k - 1],
         hi = cuts[k]
+      if (lo === hi) continue
       const common = line.track.clearance((lo + hi) / 2) < toe
       for (const branch of common ? [1] : [-1, 1]) {
         const center = (s) => line.track.offset(s, branch)
         const railStrip = (mat, dx, w, h, r = 6) =>
           strip(block, line, mat, lo, hi, (s) => center(s) + dx, w, h, r)
-        if (!mall) railStrip(mats.track, 0, 1.84, 0.009, 3.7)
+        if (!mall && !park) railStrip(mats.track, 0, 1.84, 0.009, 3.7)
         for (const dir of [-1, 1]) {
           railStrip(0x343235, dir * 0.54, 0.151, 0.016)
           railStrip(mats.rail, dir * 0.562, 0.066, 0.022)
@@ -305,14 +372,22 @@ export function city(scene, line, t) {
     }
     const yellowStart = line.track.market ? Math.max(start, split) : start
     const yellowEnd = line.track.terminal ? Math.min(railEnd, line.end - split) : railEnd
-    if (!mall && yellowStart < yellowEnd)
+    if (!mall && !park && yellowStart < yellowEnd)
       for (const dir of [-1, 1])
         strip(block, line, 0xeaba4b, yellowStart, yellowEnd, middle + dir * 0.095, 0.074, 0.008)
+    for (const { dir, s } of markers) {
+      if (s < start || s >= end) continue
+      const marker = place(block, line, s, line.track.offset(s, dir))
+      if (dir < 0) marker.rotateY(Math.PI)
+      plane(marker, mats.letgo, 0, 0.068, 0, 1.95, 0.74).rotation.x = -Math.PI / 2
+      for (const k of [-1, 1]) box(marker, 0xffce53, k * 1.39, 0.063, 0, 0.79, 0.012, 0.14)
+    }
+    if (park) return batch(block)
     const cityCenter = b.street === 'California' || b.street === 'Powell' || b.street === 'Jackson'
     for (const dir of [-1, 1]) {
       const edge = -1.6 + dir * 7.65
       const lo = start + (b.turn ? 24 : 10),
-        hi = end - (line.blocks[i + 1]?.turn ? 24 : 10)
+        hi = end - (line.blocks[i + 1]?.parkEntrance ? 15 : line.blocks[i + 1]?.turn ? 24 : 10)
       if (!mall)
         for (let s = lo; s < hi; s += 2) {
           const p = place(block, line, s + 1, edge)
@@ -332,28 +407,7 @@ export function city(scene, line, t) {
       const lots = frontage(b, dir, hi - lo)
       if (lots[0].kind === 'square') {
         const square = place(block, line, (lo + hi) / 2, edge, false)
-        box(square, mats.walk, 41, -3.8, 0, 82, 8, hi - lo)
-        for (let k = 0; k < 5; k++)
-          box(square, 0xd3c5af, 20, 0.31 + k * 0.22, 0, 17 - k * 1.3, 0.29, 17 - k * 1.3)
-        for (const [h, r, y] of [
-          [3, 2.5, 2.8],
-          [1, 2.9, 4.55],
-          [18, 1.15, 14],
-          [0.7, 1.62, 23.2],
-          [0.58, 1.35, 23.84],
-        ])
-          cyl(square, 0xd0c8b3, 20, y, 0, r, h, 24)
-        cyl(square, 0x536c5b, 20, 25.7, 0, 0.67, 3.4, 12, 0.45)
-        mesh(square, new T.SphereGeometry(0.42), 0x536c5b, 20, 27.68, 0)
-        for (const k of [-1, 1]) {
-          const wing = box(square, 0x536c5b, 20, 27.18, k * 0.99, 0.32, 0.57, 2.29)
-          wing.rotation.x = -k * 0.43
-        }
-        for (let j = -3; j <= 3; j++) {
-          plane(square, mats.tree, 9, 6, j * 11, 12, 12).rotation.y = -Math.PI / 2
-          plane(square, mats.shop, 65, 14, j * 16, 16, 28, ((j + 3) % 3) / 3, 0, 1 / 3, 1).rotation.y =
-            -Math.PI / 2
-        }
+        unionSquare(square, mats)
         continue
       }
       streetscape(
@@ -369,6 +423,7 @@ export function city(scene, line, t) {
         boardingLine((s, x) => place(block, line, s, middle + x), dir, hi, mats)
         continue
       }
+      if (taylor) continue
       const spot = curbActivity(line, i, dir)
       function parked(s, kind, shade) {
         const p = place(block, line, s, edge - dir * 1.35)
@@ -450,25 +505,27 @@ export function city(scene, line, t) {
       }
     }
     if (i === 0) originView(block)
-    else junction(block, b, i)
-    if (i > 0 && !b.turn) {
-      const p = place(block, line, start, -1.6, false)
-      box(p, mats.road, 0, -0.081, 0, 165, 0.15, 17)
+    if (taylor) {
+      const bay = place(block, line, start + 24, middle, false)
+      for (let k = 0; k < 9; k++)
+        for (const side of [-1, 1]) {
+          plane(bay, mats.shop, side * (18 + 13 * k), 8, -11.66, 13, 16, 0.33, 0, 0.33, 1)
+        }
+    }
+    if ((i > 0 || crooked) && !taylor) junction(block, b, i)
+    if ((i > 0 || crooked) && !b.turn) {
+      const p = place(block, line, taylor ? start + 24 : start, -1.6, false)
+      if (crooked) box(p, mats.road, -37.44, -0.081, 0, 90, 0.15, 17)
+      else box(p, mats.road, 0, -0.081, 0, 165, 0.15, 17)
       for (const side of [-1, 1]) {
         for (let j = -7; j <= 7; j++) box(p, 0xdad8ca, j, 0.029, side * 6.5, 0.46, 0.005, 2.55)
         box(p, 0xe5e0d3, 0, 0.031, side * 8.11, 15, 0.006, 0.175)
       }
       if (start === line.drop || (b.street === 'California' && b.cross === 'Powell')) {
+        signalTower(p, b.street === 'California')
         for (const k of [-1.55, 1.55])
           for (const z of [-0.54, 0, 0.54]) box(p, 0x474446, 0, 0.03, k + z, 85, 0.017, 0.09)
       }
-    }
-    for (const { dir, s } of markers) {
-      if (s < start || s >= end) continue
-      const marker = place(block, line, s, line.track.offset(s, dir))
-      if (dir < 0) marker.rotateY(Math.PI)
-      plane(marker, mats.letgo, 0, 0.068, 0, 1.95, 0.74).rotation.x = -Math.PI / 2
-      for (const k of [-1, 1]) box(marker, 0xffce53, k * 1.39, 0.063, 0, 0.79, 0.012, 0.14)
     }
     return batch(block)
   }
@@ -594,55 +651,15 @@ export function city(scene, line, t) {
   }
   const tables = new Map()
   let activeDeck
-  function deck(base) {
-    const rotor = group(base),
-      planks = group(rotor)
-    const wood = (mats.tableWood ??= new T.MeshStandardMaterial({ map: t.wood, roughness: 0.78 }))
-    cyl(base, 0x252427, 0, 0.035, 0, 5.23, 0.055, 108)
-    cyl(base, 0xaf9c7e, 0, 0.067, 0, 5.19, 0.021, 108)
-    cyl(base, 0x27211e, 0, 0.083, 0, 5.07, 0.026, 108)
-    for (let i = -22; i <= 22; i++) {
-      const z = i * 0.218
-      const w = 2 * Math.sqrt(25 - z * z)
-      box(planks, wood, 0, 0.105, z, w, 0.05, 0.198)
-      for (const side of [-1, 1]) cyl(planks, 0x524b46, side * (w / 2 - 0.12), 0.135, z, 0.026, 0.012, 8)
-    }
-    for (const x of [-0.54, 0.54]) {
-      const l = 2 * Math.sqrt(25 - x * x)
-      box(planks, 0x282624, x, 0.136, 0, 0.161, 0.016, l)
-      box(planks, mats.rail, x, 0.15, 0, 0.076, 0.024, l)
-      box(base, mats.rail, x, 0.091, 7.81, 0.076, 0.024, 6.55).rotation.x = 0.019
-    }
-    box(planks, 0x171717, 0, 0.132, 0, 0.075, 0.011, 9.42)
-    for (const side of [-1, 1]) {
-      box(base, 0xffcb49, side * 1.6, 0.106, 5.3, 0.22, 0.064, 0.44)
-      for (let j = 0; j < 8; j++) {
-        const a = (0.26 + j * 0.285) * side
-        const gate = group(base, Math.sin(a) * 5.65, 0, -Math.cos(a) * 5.65)
-        gate.rotation.y = -a
-        cyl(gate, 0x373b34, 0, 0.49, 0, 0.047, 0.99)
-        cyl(gate, 0xe3aa50, 0, 1, 0, 0.066, 0.074)
-        if (j < 7)
-          for (const y of [0.46, 0.9])
-            box(gate, 0x414843, side * 0.799, y, 0.115, 1.645, 0.043, 0.047).rotation.y = -side * 0.143
-      }
-    }
-    for (let i = 0; i < 52; i++) {
-      const a = (i * 2 * Math.PI) / 52
-      cyl(planks, 0xa69c8a, 4.83 * Math.sin(a), 0.135, 4.83 * Math.cos(a), 0.034, 0.016, 6)
-    }
-    batch(planks)
-    return rotor
-  }
   function turntable(terminal) {
     const base = place(root, line, terminal, middle, false)
     if (terminal === 0) base.rotateY(Math.PI)
     base.translateZ(-deckDistance)
-    const rotor = terminal === 0 ? marketDeck(base, mats) : deck(base)
+    const rotor = turntableDeck(base, mats, terminal === 0)
     const tram = cableCar(rotor, mats, line.route, 27)
     tram.rotation.y = Math.PI
     shadow(tram, mats.shade, 3.9, 10.5)
-    return { base, rotor, tram, crew: terminal === 0 ? marketCrew(base) : null }
+    return { base, rotor, tram, crew: turntableCrew(base) }
   }
   const other = cableCar(root, mats, line.route, 19)
   shadow(other, mats.shade, 3.8, 10.1)
@@ -699,7 +716,7 @@ export function city(scene, line, t) {
   }
   return {
     deckRing(camera) {
-      const y = activeDeck === tables.get(0)?.base ? 0.013 : 0.15
+      const y = 0.013
       return Array.from({ length: 96 }, (_, i) => {
         const a = (i * Math.PI) / 48
         const p = new T.Vector3(5.05 * Math.cos(a), y, 5.05 * Math.sin(a))
@@ -712,10 +729,7 @@ export function city(scene, line, t) {
       if (!activeDeck) return
       const ray = new T.Raycaster()
       ray.setFromCamera(new T.Vector2((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight), camera)
-      const plane = new T.Plane(
-        new T.Vector3(0, 1, 0),
-        -activeDeck.position.y - (activeDeck === tables.get(0)?.base ? 0.013 : 0.15),
-      )
+      const plane = new T.Plane(new T.Vector3(0, 1, 0), -activeDeck.position.y - 0.013)
       const point = ray.ray.intersectPlane(plane, new T.Vector3())
       return point && activeDeck.worldToLocal(point)
     },
@@ -746,16 +760,10 @@ export function city(scene, line, t) {
       if (turn) {
         const { base, rotor, tram } = tables.get(terminal)
         rotor.rotation.y = (-turn.spinSign * turn.angle * Math.PI) / 180
-        tram.position.set(
-          0,
-          0.026 + (terminal === 0 ? 0 : Math.min(1, turn.position * 1.75) * 0.129),
-          turn.offset,
-        )
-        const distance = Math.max(1, 1.23 / camera.aspect)
-        const eye = new T.Vector3(8.5, 9.3, 12.5).multiplyScalar(distance)
-        if (camera.aspect < 0.89) eye.set(5.8, 10, 14).multiplyScalar(0.76 / camera.aspect)
-        const focus = new T.Vector3(0, 0.65, Math.abs(turn.offset) * 0.8)
-        if (terminal === 0) marketCamera(eye, focus, camera.aspect, turn.offset)
+        tram.position.set(0, 0.026, turn.offset)
+        const eye = new T.Vector3(),
+          focus = new T.Vector3()
+        turntableCamera(eye, focus, camera.aspect, turn.offset)
         if (turn.phase === 'spin') {
           // Expose the entire rim above the controls, even on narrow phones.
           const span = Math.min(0.83 * camera.aspect, innerHeight < 550 ? 0.57 : 0.64)

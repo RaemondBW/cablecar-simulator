@@ -1,4 +1,4 @@
-// Powell & Market. Local +Z runs up Powell, +X is west. The deck centre is
+// At Powell & Market local +Z runs up Powell and +X is west. The deck centre is
 // the origin, with the approach block beginning at z = deckDistance.
 import * as T from 'three'
 import { group, plane, box, cyl, mesh, sign, batch } from './mesh.js'
@@ -8,7 +8,7 @@ const iron = 0x474344,
   bronze = 0x79604b,
   stone = 0xdecfb5,
   dark = 0x35302d
-const radius = 4.65
+const radius = 4.55
 function surface(timber = false) {
   const c = document.createElement('canvas')
   c.width = c.height = 512
@@ -28,7 +28,7 @@ function surface(timber = false) {
       const w = timber ? 512 : 512 / 12
       const x = timber ? 0 : (i + 0.5 * (j % 2)) * w
       const shade = rand() * 29
-      const base = timber ? [128, 105, 85] : [152, 79, 60]
+      const base = timber ? [100, 85, 72] : [149, 86, 66]
       const color = 'rgb(' + base.map((v) => v + shade).join(',') + ')'
       for (const dx of [0, -512]) {
         ctx.fillStyle = color
@@ -62,12 +62,12 @@ export function paving(mats) {
   mats.brick ??= surface()
   mats.paver ??= new T.MeshStandardMaterial({ map: mats.brick.map, color: 0xcae8f6 })
 }
-function ground(p, mat, x, z, w, d, y = 0, repeat = 3.15) {
+export function ground(p, mat, x, z, w, d, y = 0, repeat = 3.15) {
   const face = plane(p, mat, x, y, z, w, d, 0, 0, w / repeat, d / repeat)
   face.rotation.x = -Math.PI / 2
   face.castShadow = false
 }
-function ring(p, mat, r1, r2, y) {
+export function ring(p, mat, r1, r2, y) {
   const disc = mesh(p, new T.RingGeometry(r1, r2, 128), mat, 0, y, 0)
   disc.rotation.x = -Math.PI / 2
   return disc
@@ -75,14 +75,18 @@ function ring(p, mat, r1, r2, y) {
 function rope(p, a, b) {
   const [x, z] = a,
     [xx, zz] = b
-  box(p, iron, (x + xx) / 2, 0.75, (z + zz) / 2, Math.hypot(xx - x, zz - z), 0.045, 0.045).rotation.y =
-    -Math.atan2(zz - z, xx - x)
+  const curve = new T.QuadraticBezierCurve3(
+    new T.Vector3(x, 0.79, z),
+    new T.Vector3((x + xx) / 2, 0.34, (z + zz) / 2),
+    new T.Vector3(xx, 0.79, zz),
+  )
+  mesh(p, new T.TubeGeometry(curve, 8, 0.027, 5), iron)
 }
 function bollard(p, x, z) {
   cyl(p, 0x5e5956, x, 0.52, z, 0.126, 1.04, 10, 0.95)
   cyl(p, 0x837d72, x, 1.05, z, 0.121, 0.035, 10)
 }
-function crowd(p, mats, x, z, i, yaw) {
+export function crowd(p, mats, x, z, i, yaw) {
   const bounds = [
     [0, 0.216],
     [0.23, 0.497],
@@ -191,9 +195,20 @@ function departmentStore(p, mats) {
 }
 
 function market(p, mats) {
-  const street = group(p, 0, -0.035, -24)
-  street.rotation.y = 0.41
-  ground(street, mats.walk, 0, 14, 170, 26, -0.06, 5)
+  const street = group(p, 0, -0.035, -30)
+  street.rotation.y = -0.64
+  ground(street, mats.brick, 0, 20, 170, 30, -0.06, 3.15)
+  for (const k of [-1, 1])
+    ground(
+      street,
+      (mats.transitLane ??= new T.MeshStandardMaterial({ map: mats.road.map, color: 0xbd5349 })),
+      0,
+      k * 5.41,
+      158,
+      3.41,
+      0.022,
+      6,
+    )
   ground(street, mats.road, 0, 0, 170, 21, 0.014, 7)
   ground(street, mats.walk, 0, -15, 170, 9, 0, 5)
   for (const s of [-1, 1]) {
@@ -242,8 +257,9 @@ function corner(p, mats, side) {
 }
 
 export function powellPlaza(p, mats) {
-  ground(p, mats.brick, 0, -2, 56, 26, -0.012)
-  ground(p, mats.paver, 0, 0.5, 12, 21, 0)
+  ground(p, mats.brick, 0, -1.5, 40, 25, -0.012)
+  ground(p, mats.brick, 9, -15.1, 19, 8, -0.015)
+  ground(p, mats.paver, 0, 0.5, 6.46, 21, 0)
   // Concentric brick courses around the stationary steel rim.
   const apron = ring(p, mats.brick, radius + 0.1, 6.19, 0.009)
   const uv = apron.geometry.attributes.uv
@@ -252,7 +268,7 @@ export function powellPlaza(p, mats) {
     corner(p, mats, side)
     let prev
     for (let i = 0; i <= 10; i++) {
-      const angle = 0.49 + i * 0.216
+      const angle = 0.49 + i * 0.224
       const point = [side * 6.52 * Math.sin(angle), 6.52 * Math.cos(angle)]
       bollard(p, ...point)
       if (prev) rope(p, prev, point)
@@ -267,6 +283,11 @@ export function powellPlaza(p, mats) {
           -side * angle * 0.51,
         )
     }
+    for (let i = 0; i < 4; i++) {
+      const a = 0.55 + i * 0.58
+      if (side > 0 && i === 3) continue
+      crowd(p, mats, side * 8.91 * Math.sin(a), 8.91 * Math.cos(a), i + 10, side * 0.45)
+    }
     for (let i = 0; i < 3; i++) {
       const z = 6.64 + i * 1.45
       bollard(p, side * 3.23, z)
@@ -276,17 +297,26 @@ export function powellPlaza(p, mats) {
   }
   market(p, mats)
   kiosk(p, mats)
-  for (const side of [-1, 1]) {
-    cyl(p, iron, side * 4.32, 2.09, -6.03, 0.075, 4.18, 10)
-    plane(
-      p,
-      side < 0 ? mats.terminal : (mats.queue ??= sign('CABLE CAR LINE', '#275038', '#f7e7bc', 550, 86)),
-      side * 4.32,
-      3.98,
-      -5.93,
-      3.28,
-      0.53,
+  // Axiom marquee on the west and a rounded stone corner on the east.
+  const hotel = group(p, 10.78, 8.42, 6.21)
+  box(hotel, 0x262322, 0, 0, 0, 1.03, 6.12, 0.3)
+  for (const k of [-1, 1]) {
+    const face = plane(
+      hotel,
+      (mats.axiom ??= sign('A X I O M', '#262322', '#f9efdf', 512, 96)),
+      0,
+      0,
+      k * 0.16,
+      5.68,
+      0.91,
     )
+    face.rotation.set(0, k > 0 ? 0 : Math.PI, -Math.PI / 2, 'YXZ')
+  }
+  for (const side of [-1, 1]) {
+    const cone = group(p, side * 2.31, 0, 6.46)
+    box(cone, dark, 0, 0.03, 0, 0.44, 0.049, 0.44)
+    cyl(cone, 0xe45427, 0, 0.36, 0, 0.194, 0.64, 12, 0.17)
+    cyl(cone, 0xf3efdd, 0, 0.42, 0, 0.108, 0.125, 12, 0.73)
   }
 }
 
@@ -316,7 +346,7 @@ export function boardingLine(anchor, side, end, mats) {
   }
 }
 
-export function marketDeck(base, mats) {
+export function turntableDeck(base, mats, market) {
   const rotor = group(base),
     deck = group(rotor),
     groundParts = group(base)
@@ -326,7 +356,7 @@ export function marketDeck(base, mats) {
   const uv = timber.geometry.attributes.uv
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * 1.7, uv.getX(i) * 3.6)
   ring(groundParts, iron, radius - 0.02, radius + 0.18, 0.012)
-  ring(groundParts, 0xe8e1cd, radius + 0.046, radius + 0.14, 0.015)
+  ring(groundParts, market ? 0xe8e1cd : 0x90887c, radius + 0.046, radius + 0.14, 0.015)
   ring(deck, 0x251f1c, radius - 0.022, radius + 0.025, 0.016)
   for (let j = 0; j < 76; j++) {
     const a = (Math.PI * 2 * j) / 76
@@ -353,25 +383,37 @@ export function marketDeck(base, mats) {
     }
     box(deck, 0xf1e7cc, 0.196 * side, 0.02, 0, 0.16, 0.009, 2 * start)
     box(groundParts, 0xe4ac3d, 0.54 * side, 0.027, radius + 0.32, 0.141, 0.007, 0.45)
-    // Two opposing push bars are bolted to the moving deck.
-    const bar = group(deck, side * 4.01, 0, 0)
+    // The crew pushes against two tubular frames on the rotating deck.
+    const bar = group(deck, side * 3.91, 0, 0)
     if (side < 0) bar.rotation.y = Math.PI
     for (const x of [-0.55, 0.55]) {
-      cyl(bar, iron, x, 0.56, 0, 0.037, 1.09, 10)
-      cyl(bar, bronze, x, 0.055, 0, 0.095, 0.067, 10)
+      cyl(bar, 0x928e83, x, 0.56, 0, 0.031, 1.09, 10)
+      cyl(bar, iron, x, 0.055, 0, 0.082, 0.067, 10)
     }
-    for (const h of [0.45, 1.09]) cyl(bar, iron, 0, h, 0, 0.037, 1.19, 10).rotation.z = Math.PI / 2
-    box(bar, 0x64615a, 0, 0.754, 0, 1.04, 0.55, 0.062)
-    plane(
-      bar,
-      (mats.caution ??= sign('STAND CLEAR', '#803027', '#fff1c7', 512, 135)),
-      0,
-      0.77,
-      0.036,
-      0.99,
-      0.26,
-    )
-    plane(bar, mats.caution, 0, 0.77, -0.036, 0.99, 0.26).rotation.y = Math.PI
+    for (const h of [0.45, 1.09]) cyl(bar, 0xa69e8e, 0, h, 0, 0.032, 1.19, 10).rotation.z = Math.PI / 2
+    if (market) {
+      box(bar, 0xada694, 0, 0.61, 0, 0.74, 0.89, 0.052)
+      for (const k of [-1, 1]) {
+        plane(
+          bar,
+          (mats.caution ??= sign('CABLE CAR', '#c78a42', '#382515', 512, 135)),
+          0,
+          0.94,
+          k * 0.032,
+          0.72,
+          0.17,
+        ).rotation.y = k < 0 ? Math.PI : 0
+        for (const x of [-0.163, 0.163])
+          for (const y of [0.36, 0.66]) box(bar, 0x3e3939, x, y, k * 0.032, 0.28, 0.25, 0.008)
+      }
+    }
+    for (let j = -2; j <= 2; j++) {
+      const angle = j * 0.56 + (side > 0 ? 0 : Math.PI)
+      const latch = group(groundParts, Math.sin(angle) * 4.81, 0.036, -Math.cos(angle) * 4.81)
+      latch.rotation.y = -angle
+      box(latch, 0xd89924, 0, 0, 0, 0.19, 0.07, 0.21)
+      for (const k of [-1, 1]) cyl(latch, iron, 0.06 * k, 0.04, 0, 0.017, 0.02, 6)
+    }
   }
   box(deck, dark, 0, 0.02, 0, 0.053, 0.011, 2 * radius)
   box(groundParts, dark, 0, 0.021, (radius + deckDistance) / 2, 0.053, 0.011, deckDistance - radius)
@@ -382,7 +424,7 @@ export function marketDeck(base, mats) {
 
 // A ground crew walks with the rear platform or pushes tangentially at
 // the outside end of each bar. Tie the stride to travel, including coasting.
-export function marketCrew(base) {
+export function turntableCrew(base) {
   const uniform = 0x283343,
     boots = 0x292526
   const people = [-1, 1].map((side) => {
@@ -424,12 +466,12 @@ export function marketCrew(base) {
       const angle = (turn.angle * Math.PI) / 180
       pivot.rotation.y = spin ? -turn.spinSign * angle : 0
       person.position.set(
-        side * (spin ? 4.74 : 0.66),
+        side * (spin ? 4.51 : 0.66),
         0.019,
         spin ? -dir * 0.61 : Math.abs(turn.offset) - dir * 4.78,
       )
       person.rotation.y = (dir < 0 ? Math.PI : 0) - (spin ? side * dir * 0.52 : 0)
-      const walk = (spin ? angle * 4.78 : Math.abs(turn.offset)) * 4.96
+      const walk = (spin ? angle * 4.51 : Math.abs(turn.offset)) * 4.96
       const stride = Math.sin(walk + side * 0.5) * 0.34
       for (let i = 0; i < 2; i++) legs[i].rotation.x = (i ? 1 : -1) * stride
       coat.position.y = 0.85 - 0.052 * Math.abs(stride)
@@ -438,7 +480,7 @@ export function marketCrew(base) {
   }
 }
 
-export function marketCamera(eye, focus, aspect, offset) {
+export function turntableCamera(eye, focus, aspect, offset) {
   const travel = Math.abs(offset)
   const mobile = aspect < 0.9
   const distance = mobile ? Math.max(1, 0.54 / aspect) : 1

@@ -185,6 +185,11 @@ export function cableCar(parent, mats, route, number) {
     }
     box(p, varnish, 0, 2.61, cabinEnd, 2.18, 0.14, 0.108)
     if (end < 0 && !doubleEnded) {
+      // The rear destination board hangs from the end gate.
+      box(p, cream, 0, 1.136, length - 0.027, 1.59, 0.77, 0.048)
+      plane(p, mats.destinationBoard, 0, 1.29, length + 0.004, 1.53, 0.35)
+      plane(p, mats.terminusBoard, 0, 0.953, length + 0.004, 1.53, 0.278)
+      for (const x of [-0.993, 0.993]) cyl(p, bronze, x, 2.16, length - 0.091, 0.025, 1.21, 8)
       // Folding diamond gate across the rear and a conductor's handrail.
       for (let j = -5; j <= 5; j++)
         for (const d of [-1, 1]) {
@@ -211,6 +216,11 @@ export function cableCar(parent, mats, route, number) {
       for (const x of [0.268, 0.986]) box(p, gold, side * x, 1.094, dash + 0.067, 0.013, 0.534, 0.014)
       for (const y of [0.827, 1.36]) box(p, gold, side * 0.627, y, dash + 0.067, 0.718, 0.012, 0.014)
     }
+    if (!doubleEnded)
+      for (const side of [-1, 1]) {
+        plane(p, mats.terminusBoard, side * 0.632, 1.12, dash + 0.082, 0.66, 0.163)
+        plane(p, mats.destinationBoard, side * 0.632, 0.942, dash + 0.082, 0.66, 0.151)
+      }
     rim(p, ink, 1.024, dash + 0.091, 0.176, 0.127)
     rim(p, gold, 1.024, dash + 0.162, 0.14, 0.038)
     rim(p, 0xfff5ce, 1.024, dash + 0.185, 0.111, 0.02)

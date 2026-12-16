@@ -993,11 +993,11 @@ summary {
 #return,
 #bellStand,
 .control .thumb,
-.practice
+:is(.practice, .overlook)
   :is(#route, #dashboard, #pause, #practice, #help, #handleHint, #lesson, #toast, #passenger, footer) {
   display: none;
 }
-.practice #return {
+:is(.practice, .overlook) #return {
   display: flex;
   padding: 13px 16px;
   font-size: 14px;
@@ -1945,4 +1945,10 @@ summary {
     transform: none;
     left: 2.3vw;
   }
+}
+#tip:disabled {
+  pointer-events: none;
+}
+.overlook #shade {
+  background: radial-gradient(ellipse, transparent 66%, #1f19122e);
 }

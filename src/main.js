@@ -61,7 +61,8 @@ const pull = new BellPull(),
   sound = new Sound(),
   dialog = $('#dialog'),
   canvas = $('#view')
-let turn,
+let overlook,
+  turn,
   tutorial,
   savedRide,
   lessonStamp = '',
@@ -310,6 +311,11 @@ for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click'])
   )
 window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
+  if (overlook) {
+    if (e.code === 'Escape') showOverlook(null)
+    else if (e.code === 'KeyM') mute()
+    return
+  }
   if (turn) {
     if (e.code === 'Escape') leaveTable()
     else if (e.code === 'KeyM') mute()
@@ -727,7 +733,9 @@ function hud() {
             ' · ' +
             Math.round(Math.max(0, signal.distance - 13) * 3.28) +
             ' ft'
-          : (bend.left ? '↰  Left on ' : '↱  Right on ') + bend.street + ' St'
+          : bend.street === 'Victorian Park'
+            ? '↰  Enter Victorian Park'
+            : (bend.left ? '↰  Left on ' : '↱  Right on ') + bend.street + ' St'
   }
   $('#progress').style.width = n ? percent(clamp(1 - r.remaining / Math.abs(n.d - prev))) : '100%'
   $('#mph').textContent = (Math.abs(r.speed) < 0.05 ? 0 : r.speed).toFixed(1)
@@ -767,21 +775,35 @@ function hud() {
         (held?.moved || keys[key] ? percent(r[leverFor[key]]) : action)
     }
   }
+  const viewpoint =
+    !tutorial &&
+    !pull.practice &&
+    r.parked &&
+    !r.v &&
+    !r.crash &&
+    !r.dropped &&
+    r.line.blocks.find((b) => b.street === 'Hyde' && b.cross === 'Lombard' && Math.abs(b.d - r.s) <= 5)
   const raw = tutorial ? '' : advice()
   const extra = raw.match(/<b>(X|R|P|A)<\/b>/)
-  const a = mobile.matches ? touchAdvice(raw) : raw
+  const a = viewpoint ? 'View Lombard Street' : mobile.matches ? touchAdvice(raw) : raw
   if (a !== tip) {
     tip = a
-    $('#tip').classList.toggle('action', !!extra)
-    $('#tip').onclick = extra
-      ? () => {
-          const code = 'Key' + extra[1]
-          press(code)
-          setTimeout(() => release(code), 150)
-        }
-      : null
+    $('#tip').disabled = !extra && !viewpoint
+    $('#tip').classList.toggle('action', !!extra || !!viewpoint)
+    $('#tip').onclick = viewpoint
+      ? () => showOverlook(viewpoint)
+      : extra
+        ? () => {
+            const code = 'Key' + extra[1]
+            press(code)
+            setTimeout(() => release(code), 150)
+          }
+        : null
     $('#tip').innerHTML = tip
-      ? icon(r.boarding ? 'users-round' : 'lightbulb') + '<span>' + tip + '</span>'
+      ? icon(viewpoint ? 'map-pin' : r.boarding ? 'users-round' : 'lightbulb') +
+        '<span>' +
+        tip +
+        '</span>'
       : ''
     icons()
   }
@@ -969,6 +991,12 @@ function menu(type) {
         'Powell & Market → Jackson → Hyde & Beach · 27 stops',
       ) +
       option(
+        'lombard',
+        'tram-front',
+        'Powell–Hyde · Lombard Street',
+        'Tap View Lombard Street for the eight switchbacks, then drive down Hyde.',
+      ) +
+      option(
         'downtown',
         'tram-front',
         'Powell–Hyde · Union Square',
@@ -1139,6 +1167,13 @@ dialog.onclick = (e) => {
     run.entryMode = a
     run.s = run.street.active.doubles[0].s - 21
     run.resetSchedule()
+  } else if (a === 'lombard') {
+    start(1)
+    run.entryMode = a
+    run.index = run.stops.findIndex((b) => b.cross === 'Lombard') + 1
+    run.s = run.stops[run.index - 1].d
+    run.resetSchedule()
+    say('Lombard St · Drag left to look right', 3800)
   } else if (a === 'downtown') {
     start(1, false, -1)
     run.entryMode = a
@@ -1419,7 +1454,21 @@ function markStrike({ force, when }) {
   strip.append(bar)
 }
 $('#practice').onclick = () => bellPractice(true)
-$('#return').onclick = () => bellPractice(false)
+function showOverlook(block) {
+  if (block && (!run.parked || run.v)) return
+  resetKeys()
+  overlook = block
+  paused = !!block
+  document.body.classList.toggle('overlook', paused)
+  game.draw(run, pull, 0, 0, 0, null, null, overlook)
+}
+window.addEventListener('resize', () => {
+  if (overlook)
+    requestAnimationFrame(() => {
+      if (overlook) game.draw(run, pull, 0, 0, 0, null, null, overlook)
+    })
+})
+$('#return').onclick = () => (overlook ? showOverlook(null) : bellPractice(false))
 $('#schedule').onclick = () => {
   if (run.schedule) menu('schedule')
 }

@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { box, cyl, group, plane, sign } from './mesh.js'
+import { tree } from './landmarks.js'
+import { box, cyl, group, plane, sign, mesh } from './mesh.js'
 
 // Lots are measured in the outbound direction. Key the layout to the intersection
 // so a training run and the return journey see the same buildings.
@@ -15,6 +16,12 @@ export function frontage(b, dir, span) {
     lots.push({ kind, width, center: start + width / 2, ...settings })
     start += width
   }
+  if (key === 'California/Powell' && dir > 0) add('fairmont', span)
+  if (key === 'California/Mason' && dir > 0) {
+    add('club', span * 0.56)
+    add('huntington', span * 0.44)
+  }
+  if (key === 'California/Taylor' && dir > 0) add('cathedral', span)
   if (key === 'Powell/Geary') add(dir < 0 ? 'francis' : 'square', span)
   if (key === 'Hyde/Francisco' && dir < 0) add('park', span)
   if (key === 'Jackson/Mason' && dir < 0) add('barn', Math.min(51, span))
@@ -542,6 +549,18 @@ export function streetscape(lots, dir, lo, anchor, line, mats, cache) {
         Math.atan(slope)
     }
     switch (lot.kind) {
+      case 'fairmont':
+        fairmont(p, mats, width, slope)
+        break
+      case 'club':
+        pacificClub(p, mats, width)
+        break
+      case 'huntington':
+        huntington(p, mats, width, slope)
+        break
+      case 'cathedral':
+        cathedral(p, mats, width)
+        break
       case 'francis':
         francis(p, mats, cache, width)
         break
@@ -557,5 +576,124 @@ export function streetscape(lots, dir, lo, anchor, line, mats, cache) {
       default:
         building(group(p), mats, cache, { ...lot, width }, slope)
     }
+  }
+}
+
+// Huntington Park shares the Mason–Taylor block with the Pacific-Union
+// Club. The cathedral faces east across Taylor towards the fountain.
+function huntington(p, mats, w, g) {
+  box(p, 0x667d37, 0, -1.92, -44, w, 4.06, 88)
+  for (let i = -1; i <= 1; i++) plane(p, mats.districts, (i * w) / 3, 10, -87, w / 3, 21, 0, 0, 0.25, 1)
+  for (const x of [-w * 0.4, 0, w * 0.4]) box(p, mats.walk, x, 0.132, -39, 3.17, 0.04, 78)
+  for (const z of [-5, -38, -73]) box(p, mats.walk, 0, 0.16, z, w, 0.043, 3.17)
+  for (const dir of [-1, 1])
+    for (let j = 0; j < 8; j++) {
+      tree(p, mats, dir * (w * 0.5 - 3), 0.1, -5 - j * 10, 8 + 2 * Math.cos(j))
+      if (j % 2) tree(p, mats, dir * j * 4, 0.1, -6, 7.8)
+    }
+  const fountain = group(p, 0, 0, -38)
+  cyl(fountain, cream, 0, 0.44, 0, 6.8, 0.59, 28)
+  cyl(fountain, 0x60808d, 0, 0.75, 0, 6.42, 0.05, 28)
+  for (const [y, r, h] of [
+    [1.43, 1.45, 1.43],
+    [2.2, 3.18, 0.28],
+    [3.06, 0.69, 1.5],
+    [3.91, 1.68, 0.2],
+    [4.63, 0.29, 1.39],
+  ])
+    cyl(fountain, 0x627c6b, 0, y, 0, r, h, 16)
+  for (let i = -6; i <= 6; i++) {
+    const x = (i * w) / 13.4
+    box(p, 0xbfb199, x, g * x * 0.5 - 0.47, -0.27, w / 13 + 0.03, 1.58 + Math.abs(g * x), 0.75)
+    box(p, iron, x, g * x + 0.8, 0, 0.054, 1.46, 0.054)
+  }
+  box(p, iron, 0, 1.38, 0, w, 0.069, 0.069).rotation.z = Math.atan(g)
+}
+function cathedral(p, mats, w) {
+  const stone = 0xb9ad9c
+  box(p, mats.walk, 0, -2.52, -44, w, 5, 88)
+  for (let j = -4; j <= 4; j++) plane(p, mats.districts, (j * w) / 9, 10, -83, w / 9, 22, 0, 0, 0.25, 1)
+  const church = group(p, 0, 0, -21)
+  church.rotation.y = Math.PI / 2
+  const z = w / 2 - 8
+  box(church, stone, 0, 10, z - 40, 28, 26, 79)
+  for (const k of [-1, 1]) {
+    const tower = group(church, 14 * k, 0, z)
+    box(tower, stone, 0, 17, -4, 9.5, 38, 10)
+    for (const y of [9, 21, 34.4, 36]) box(tower, 0xdbcdb2, 0, y, -4, 10.5, 0.51, 11.6)
+    for (const i of [-1, 1]) {
+      box(tower, stone, 4.5 * i, 18, 1, 1.47, 40, 1.84)
+      cyl(tower, stone, 4.5 * i, 39.8, 1, 1.26, 4.63, 4, 0.07)
+    }
+    for (let j = -1; j <= 1; j++) {
+      box(tower, iron, j * 2.04, 28, 1.031, 1.47, 8, 0.12)
+      for (let s = 0; s < 9; s++) box(tower, stone, j * 2.04, 24 + s, 1.16, 1.51, 0.137, 0.18)
+    }
+    for (let j = 0; j < 8; j++) {
+      const side = group(church, 14.1 * k, 0, z - 13 - 8 * j)
+      side.rotation.y = (k * Math.PI) / 2
+      box(side, 0x4c5050, 0, 12, 0, 3.47, 14, 0.53)
+      for (let i = -1; i <= 1; i++) box(side, stone, i * 0.91, 12, 0.32, 0.15, 14, 0.22)
+      box(side, stone, 3, 10, 0, 1.35, 26, 3.56)
+      cyl(side, stone, 3, 24, 0, 1.2, 3.6, 4, 0.05)
+    }
+  }
+  for (let i = 0; i < 17; i++) box(church, stone, 0, i * 0.17 - 1, z + 8 - i * 0.46, 29, 2, 0.47)
+  for (const k of [-1, 1]) {
+    box(church, 0x696665, k * 10.16, 1.7, z + 4.5, 0.103, 0.099, 8.45).rotation.x = 0.34
+    for (let i = 0; i < 5; i++)
+      box(church, 0x696665, k * 10.16, 2.28 - i * 0.684, z + 0.5 + i * 2, 0.08, 1.41, 0.08)
+  }
+  cyl(church, 0x354149, 0, 16, z, 5.56, 1.28, 48).rotation.x = Math.PI / 2
+  for (let i = 0; i < 12; i++) {
+    const ribs = group(church, 0, 16, z + 0.7)
+    ribs.rotation.z = (i * Math.PI) / 6
+    box(ribs, stone, 0, 2.71, 0, 0.22, 5.48, 0.22)
+    mesh(ribs, new T.TorusGeometry(1.02, 0.15, 5, 18), stone, 0, 4.06, 0)
+  }
+  for (let i = -1; i <= 1; i++) box(church, 0x533928, 5 * i, 5.3, z, 3.8, 6, 1.37)
+  for (let i = 0; i < 16; i++) box(church, stone, 0, 23.22 + i * 0.56, z - 37, 28 - 1.72 * i, 0.59, 74)
+}
+
+function pacificClub(p, mats, w) {
+  box(p, 0x688442, 0, -1.8, -44, w, 4, 88)
+  const wall = group(p, 0, 0, -11)
+  box(wall, 0x855038, 0, 8, -18, w * 0.84, 17, 36)
+  for (let j = -2; j <= 2; j++) {
+    const x = j * w * 0.166
+    plane(wall, mats.shop, x, 8.52, 0.06, w * 0.167, 17.4, 0, 0, 0.333, 1)
+    box(wall, 0x493d34, x, 17.51, -18, w * 0.168, 1, 37)
+    for (const y of [5, 12.7, 16.74]) box(wall, 0xb39472, x, y, 0.24, w * 0.168, 0.31, 0.53)
+  }
+  for (const side of [-1, 1]) {
+    const x = side * w * 0.336
+    cyl(wall, 0x8c553f, x, 7.89, 0, w * 0.084, 16.74, 12)
+    for (const y of [5, 12.7, 16.31]) cyl(wall, 0xc49a76, x, y, 0, w * 0.092, 0.3, 12)
+    cyl(wall, 0x604735, x, 18.45, 0, w * 0.09, 4.19, 12, 0.36)
+    tree(p, mats, x, 0, -5, 8)
+  }
+}
+
+function fairmont(p, mats, w, g) {
+  const width = w / 9
+  box(p, 0xdccab7, 0, 14, -23.23, w, 42, 46)
+  for (let i = -4; i <= 4; i++) {
+    const x = i * width
+    const bay = group(p, x, 0, i === 0 || Math.abs(i) > 2 ? 1 : 0.02)
+    const base = g * x
+    panel(bay, mats, { kind: 'stone' }, 0, (base + 7) / 2, 0, width, 7 - base, 0, 0, 1, 0.25)
+    for (let j = 0; j < 2; j++)
+      panel(bay, mats, { kind: 'hotel' }, 0, 13.9 + 13.79 * j, 0, width, 13.8, 0, 0.305, 1, 0.688)
+    for (const y of [7.2, 9.2, 29.4, 33.6, 34.8]) box(bay, cream, 0, y, -0.32, width, 0.47, 2.32)
+    for (const k of [-1, 1])
+      cyl(bay, cream, k * width * 0.42, 4.47 + base / 2, 0.17, 0.39, 9.06 - base, 10)
+    if (i % 2 === 0) tree(p, mats, x, base, -0.1, 6)
+  }
+  for (const dir of [-1, 1]) {
+    const wall = group(p, dir * (w / 2 + 0.01), 0, -22.9)
+    wall.rotation.y = (dir * Math.PI) / 2
+    for (let i = -2; i <= 2; i++)
+      for (let j = 0; j < 2; j++)
+        panel(wall, mats, { kind: 'hotel' }, 9.17 * i, 8.89 + j * 17.21, 0, 9.18, 17.27)
   }
 }

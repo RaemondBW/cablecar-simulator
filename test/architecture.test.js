@@ -50,3 +50,19 @@ test('both sidewalks stay filled between intersections across every route', () =
         assert.ok(Math.abs(edge - span) < 1e-6)
       }
 })
+
+test('Nob Hill landmarks face California Street in east-to-west order', () => {
+  const line = buildLine(routes[3])
+  for (const [cross, buildings] of [
+    ['Powell', ['fairmont']],
+    ['Mason', ['club', 'huntington']],
+    ['Taylor', ['cathedral']],
+  ]) {
+    const b = line.blocks.find((b) => b.cross === cross)
+    assert.deepEqual(
+      lots(line, b, 1).plan.map((l) => l.kind),
+      buildings,
+    )
+    assert.ok(lots(line, b, -1).plan.every((l) => !buildings.includes(l.kind)))
+  }
+})

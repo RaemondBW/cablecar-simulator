@@ -164,6 +164,21 @@ export function buildLine(route) {
           : length
     return b
   })
+  // The Hyde tracks leave the street grid at Beach. The passenger stop
+  // is inside Victorian Park, short of the rotating deck. Keep the road
+  // junction separate so the street traffic turns away at the curb.
+  const last = blocks.at(-1)
+  const roadEnd = last.d
+  if (last.street === 'Hyde' && last.cross === 'Beach') {
+    blocks.splice(-1, 0, {
+      ...last,
+      cross: 'Victorian Park',
+      stop: false,
+      turn: (-46 * Math.PI) / 180,
+      parkEntrance: true,
+    })
+    last.d += 57
+  }
   const stops = blocks.filter((b) => b.stop),
     end = stops.at(-1).d
   // Integrate tangent and vertical profile at one metre intervals.
@@ -214,6 +229,7 @@ export function buildLine(route) {
     blocks,
     stops,
     end,
+    roadEnd,
     at,
     track: trackLayout(route, end, at),
     drop,

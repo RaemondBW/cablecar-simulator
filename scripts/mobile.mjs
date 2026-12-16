@@ -307,6 +307,23 @@ try {
     'Market St',
   ])
   console.log('Push on, rotate, lock, push off, return and downtown schedule OK')
+  await page.tap('dialog .primary')
+  await page.tap('#route')
+  await page.tap('[data-action=lombard]')
+  await page.waitForFunction(() => document.querySelector('#tip').textContent.includes('View Lombard'))
+  const atLombard = await page.textContent('#times')
+  await page.tap('#tip')
+  await page.waitForSelector('body.overlook #return')
+  assert.ok(await page.locator('#dashboard').isHidden())
+  await page.tap('#return')
+  await page.waitForSelector('#dashboard')
+  assert.equal(await page.textContent('#times'), atLombard)
+  assert.equal(await page.textContent('#stop'), 'Chestnut St')
+  await page.keyboard.down('w')
+  await page.waitForFunction(() => parseFloat(document.querySelector('#mph').textContent) > 1)
+  await page.keyboard.up('w')
+  assert.doesNotMatch(await page.textContent('#tip'), /View Lombard/)
+  console.log('Lombard overlook, return to the cab and departure OK')
 } finally {
   await browser.close()
 }
