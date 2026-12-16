@@ -378,6 +378,7 @@ export function platform(root, clickable, fittings) {
   batch(fixed)
   const pullAngle = (pressure) => 0.44 * pressure * (1.4 - 0.4 * pressure)
   return {
+    levers: { KeyW: grip.lever, KeyD: track.lever, KeyE: slot },
     resize(aspect) {
       aisle.scale.x = Math.min(1, aspect * 0.96)
     },

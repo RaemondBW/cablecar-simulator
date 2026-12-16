@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { gongRig } from './gong.js'
+import { leverHighlight } from './leverHighlight.js'
 import { platform } from './platform.js'
 import { box, cyl, group, mesh } from './mesh.js'
 
@@ -146,6 +147,7 @@ export function cabin(t) {
   }
   const gong = gongRig(scene, root, clickable, fittings)
   const controls = platform(root, clickable, fittings)
+  const highlight = leverHighlight(scene, camera, controls.levers)
   const ray = new T.Raycaster()
   const pos = new T.Vector2()
 
@@ -167,13 +169,14 @@ export function cabin(t) {
       while (obj && !obj.userData.key) obj = obj.parent
       return obj?.userData.key
     },
-    draw(renderer, run, pull, yaw, pitch, emergencyPull, lean, head) {
+    draw(renderer, run, pull, yaw, pitch, emergencyPull, lean, head, lessonKey) {
       controls.draw(run, emergencyPull)
       camera.position.set(0, -head, -lean)
       gong.draw(pull, lean)
       camera.rotation.set(pitch, yaw, 0, 'YXZ')
       renderer.clearDepth()
       renderer.render(scene, camera)
+      if (lessonKey && !pull.practice) highlight(renderer, lessonKey)
     },
   }
 }

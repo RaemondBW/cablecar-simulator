@@ -787,6 +787,16 @@ summary {
 #lesson .continue:hover {
   background: #ffe5b4;
 }
+.training:not(.practice, .turning) #shade {
+  opacity: 0.24;
+}
+#meters > .target {
+  border-radius: 4px;
+  background: #ffcf761c;
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+  color: var(--gold);
+}
 .control .target kbd {
   border-color: var(--gold);
   color: var(--gold);

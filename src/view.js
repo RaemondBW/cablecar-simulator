@@ -55,7 +55,7 @@ export async function view(canvas) {
     deckRing: () => world.deckRing(camera),
     deckPoint: (x, y) => world?.deckPoint(camera, x, y),
     handle: cab.handle,
-    draw(run, pull, yaw, pitch, emergencyPull, turn) {
+    draw(run, pull, yaw, pitch, emergencyPull, turn, lessonKey) {
       if (line !== run.line) {
         world?.dispose()
         line = run.line
@@ -130,7 +130,7 @@ export async function view(canvas) {
       renderer.clear()
       renderer.render(scene, camera)
       if (turn) return
-      cab.draw(renderer, run, pull, look, nod, emergencyPull, lean, head)
+      cab.draw(renderer, run, pull, look, nod, emergencyPull, lean, head, lessonKey)
     },
   }
 }

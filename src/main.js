@@ -596,6 +596,8 @@ function lessonCard() {
   lessonStamp = status
   el.hidden = !tutorial
   document.body.classList.toggle('training', !!tutorial)
+  $('#inspect').classList.toggle('target', tutorial?.stage === 'grip')
+  $('#brake').closest('div').classList.toggle('target', tutorial?.stage === 'track')
   document.querySelectorAll('#keys button').forEach((b) => {
     b.classList.toggle('target', b.dataset.key === tutorial?.lesson.key)
   })
@@ -1539,7 +1541,7 @@ async function init() {
         innerHeight,
       ].join('|')
       if (stamp !== previous) {
-        game.draw(run, pull, yaw, pitch, emergencyPull)
+        game.draw(run, pull, yaw, pitch, emergencyPull, null, tutorial?.lesson.key)
         hud()
         previous = stamp
       }
