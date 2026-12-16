@@ -12,7 +12,7 @@ To run from source, use Node.js 22.12 or newer and run `npm ci` followed by `npm
 
 ### First departure
 
-The tutorial introduces the center grip, right track brake and red emergency lever one at a time. The car stays still while you read. Try each handle or select **Next lever**. Even a full emergency pull is safe in this preview. Select **Start driving** to begin at Lombard. To replay it, choose **Driving tutorial** from the book, pause menu or route list. You can return to a suspended run when you leave the lesson.
+The tutorial highlights the grip, track brake and foot brake one at a time while the car stays still. Select **Next control** to advance. The view tips down to show the pedal. Hold it, the **Foot brake** button or **Space** to try the wheel brake. Select **Start driving** to begin at Lombard. To replay it, choose **Driving tutorial** from the book, pause menu or route list. You can return to a suspended run when you leave the lesson.
 
 1. Pull the center lever down and keep holding it, or hold **W**. Start with a quarter pull. The parked brake eases off as pressure builds. Pull farther to transmit more force. A light grip can slip on a descent. The grip meter reads **Held** once your speed matches the 9.5 mph cable.
 2. Stop requests appear on screen. Only the player sounds the bell. Ring your gong near the stop for 25 extra points. Use **B**, or right-click while holding the grip. Tap twice, press **Shift+B**, or use **×2** to sound a pair.
@@ -107,7 +107,7 @@ The [original game link](https://raemond.com/sf-cable-car/) is a separate copy. 
 
 ## Verification
 
-- `npm test` covers cable damage, wear, pickup restrictions, grip adjustment, silent stop and departure cues, manual bell commands, the lever walkthrough, partial pressure, stopping distance, rebound, comfort penalties, lever release, traction on grades, rollback, runaway recovery, derailments, pickup and let-go, independent brakes, stop scoring, timed arrivals, traffic collisions, crew pushes, turntable inertia, all five outbound runs and three return trips.
+- `npm test` covers cable damage, wear, pickup restrictions, grip adjustment, silent stop and departure cues, manual bell commands, the control walkthrough, partial pressure, stopping distance, rebound, comfort penalties, lever release, traction on grades, rollback, runaway recovery, derailments, pickup and let-go, independent brakes, stop scoring, timed arrivals, traffic collisions, crew pushes, turntable inertia, all five outbound runs and three return trips.
 - `npm run test:browser` uses Playwright and installed Google Chrome. It checks the cab, gong, audio buffers, guide, speed, route changes, pausing, emergency braking and narrow layout.
-- `npm run test:browser -- --offline --service` drives the standalone file without network access and adds all three lever previews with mouse drags, a runaway crash, grip inspection, a forced cable release and a clean let-go after restarting. Build first.
+- `npm run test:browser -- --offline --service` drives the standalone file without network access and adds lever drags and the foot brake preview, a runaway crash, grip inspection, a forced cable release and a clean let-go after restarting. Build first.
 - Build first, then run `npm run test:mobile` for touch input, rope rolls, measurable bell audio and interruption recovery. Add `-- --webkit` for the Playwright WebKit build. These are mobile browser simulations.

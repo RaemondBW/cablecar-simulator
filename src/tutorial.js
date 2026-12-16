@@ -1,6 +1,6 @@
 import { controls } from './simulation.js'
 
-const levers = [
+const lessons = [
   {
     id: 'grip',
     key: 'KeyW',
@@ -16,30 +16,29 @@ const levers = [
     shortcut: 'Hold D to brake',
   },
   {
-    id: 'slot',
-    key: 'KeyE',
-    title: 'Emergency brake',
-    text: 'A full pull on the red lever drives a wedge into the cable slot. During a drive, this ends your run. Try it safely here.',
-    shortcut: 'Press E for an emergency stop',
+    id: 'foot',
+    key: 'Space',
+    title: 'Foot brake',
+    text: 'Hold the pedal to slow the wheels. It brakes more gently than the track brake. Use it to finish a stop, or use both brakes on steep hills.',
+    shortcut: 'Hold Space to brake',
   },
 ]
 
 export class LeverGuide {
   index = 0
   get lesson() {
-    return levers[this.index]
+    return lessons[this.index]
   }
   get stage() {
     return this.lesson.id
   }
   get count() {
-    return levers.length
+    return lessons.length
   }
   get last() {
     return this.index === this.count - 1
   }
-  // Use the actual lever travel and ratchet sounds, with the street frozen.
-  // The red handle is a visual preview and never calls Run.emergency().
+  // Preview one control at a time with the street frozen.
   update(dt, run, keys) {
     const input = controls()
     if (this.stage === 'grip') {
@@ -50,6 +49,7 @@ export class LeverGuide {
       input.track = keys.track
       input.KeyD = keys.KeyD
     }
+    if (this.stage === 'foot') input.Space = keys.Space
     run.parked = false
     run.levers(dt, input)
   }

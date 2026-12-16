@@ -1109,7 +1109,7 @@ summary {
     -webkit-touch-callout: none;
   }
   .control [data-key='Space'].target {
-    outline: 3px solid #ffcf767a;
+    outline: 3px solid var(--gold);
     outline-offset: 3px;
   }
   .control [data-key='Space'].on {
@@ -1944,12 +1944,6 @@ summary {
   }
   .training #lesson {
     top: 74px;
-  }
-}
-@media (orientation: landscape) {
-  .training #lesson[data-stage='slot'] {
-    left: auto;
-    right: 2.3vw;
   }
 }
 @media (max-width: 650px) and (orientation: landscape) {

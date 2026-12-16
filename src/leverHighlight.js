@@ -1,13 +1,13 @@
 import * as T from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 
-// Render just the selected lever into a one-channel silhouette. Keeping the
+// Render just the selected control into a one-channel silhouette. Keeping the
 // regular cab camera makes the outline follow partial pulls and head movement.
-export function leverHighlight(scene, camera, levers) {
+export function leverHighlight(scene, camera, targets) {
   const layers = {}
-  for (const [i, [key, lever]] of Object.entries(levers).entries()) {
+  for (const [i, [key, control]] of Object.entries(targets).entries()) {
     layers[key] = i + 1
-    lever.traverse((part) => {
+    control.traverse((part) => {
       // Invisible hit boxes make the handles easier to grab on touchscreens.
       if (part.isMesh && part.material.visible) part.layers.enable(layers[key])
     })

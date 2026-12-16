@@ -88,11 +88,24 @@ try {
   await page.tap('#continue')
   await page.waitForSelector('#lesson[data-stage=track]')
   await page.tap('#continue')
-  await page.waitForSelector('#lesson[data-stage=slot]')
+  await page.waitForSelector('#lesson[data-stage=foot]')
+  const brakeTarget = page.locator('#keys button.target[data-key=Space]')
+  const brakeBounds = await brakeTarget.boundingBox()
+  assert.ok(brakeBounds && brakeBounds.width >= 96)
+  await page.mouse.move(brakeBounds.x + 20, brakeBounds.y + 20)
+  await page.mouse.down()
+  await page.waitForFunction(
+    () => document.querySelector('#handleHint').textContent === 'Foot brake · 100%',
+  )
+  await page.mouse.up()
+  await page.waitForFunction(
+    () => document.querySelector('#handleHint').textContent === 'Foot brake · Hold',
+  )
   await page.tap('#lessonBack')
   await page.waitForSelector('#lesson[data-stage=track]')
+  assert.equal(await brakeTarget.count(), 0)
   await page.tap('#continue')
-  await page.waitForSelector('#lesson[data-stage=slot]')
+  await page.waitForSelector('#lesson[data-stage=foot]')
   await page.tap('#continue')
   await page.waitForSelector('#lesson', { state: 'hidden' })
   await page.tap('#schedule')

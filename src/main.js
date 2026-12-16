@@ -250,10 +250,7 @@ function press(code, half = false) {
   if (code in keys) keys[code] = half && leverFor[code] ? 0.5 : 1
   buttonFor(code)?.classList.add('on')
   if (code === 'KeyB' || code === 'Double') ring(code === 'Double' ? 2 : 1)
-  if (tutorial) {
-    if (code === 'KeyE' && tutorial.stage === 'slot') emergencyPull = 1
-    return
-  }
+  if (tutorial) return
   // Catch brief parking brake releases even between two animation frames.
   if (code === 'KeyA' && !run.boarding) run.parked = false
   if (code === 'KeyX') run.drop()
@@ -262,7 +259,6 @@ function press(code, half = false) {
   if (code === 'KeyR' && !run.drifting) run.crewAssist()
 }
 function release(code, id = 'key') {
-  if (code === 'KeyE' && tutorial) emergencyPull = 0
   if (code === 'Space') {
     pedals.delete(id)
     if (pedals.size) return
@@ -376,8 +372,7 @@ canvas.onpointerdown = (e) => {
   // Give the exposed metal handles at least a finger-width target on small screens.
   if (!key && mobile.matches && !pull.practice && !pitch && !yaw) {
     let nearest = 26
-    const handles = tutorial?.stage === 'slot' ? { KeyE: 'KeyE' } : leverFor
-    for (const [code, lever] of Object.entries(handles)) {
+    for (const [code, lever] of Object.entries(leverFor)) {
       const [x, y] = game.handle(code)
       const dx = Math.abs(e.clientX - x)
       if (dx < nearest && e.clientY >= y - 8 && e.clientY <= y + Math.min(135, innerHeight * 0.18)) {
@@ -388,7 +383,7 @@ canvas.onpointerdown = (e) => {
   }
   if (pull.practice && key !== 'KeyB') return
   if (e.button !== 0) return
-  if (tutorial && key === 'KeyE' && tutorial.stage !== 'slot') return
+  if (tutorial && key === 'KeyE') return
   beginDrag(e, key)
 }
 function beginDrag(e, key, shortcut = false) {
@@ -597,7 +592,9 @@ function lessonCard() {
   el.hidden = !tutorial
   document.body.classList.toggle('training', !!tutorial)
   $('#inspect').classList.toggle('target', tutorial?.stage === 'grip')
-  $('#brake').closest('div').classList.toggle('target', tutorial?.stage === 'track')
+  $('#brake')
+    .closest('div')
+    .classList.toggle('target', tutorial?.stage === 'track')
   document.querySelectorAll('#keys button').forEach((b) => {
     b.classList.toggle('target', b.dataset.key === tutorial?.lesson.key)
   })
@@ -608,26 +605,27 @@ function lessonCard() {
   const { title, text, shortcut } = tutorial.lesson
   const { index, count, last } = tutorial
   el.dataset.stage = tutorial.stage
-  const button = last ? (savedRide ? 'Return to my run' : 'Start driving') : 'Next lever →'
+  const cue = mobile.matches ? (tutorial.stage === 'foot' ? 'Hold Foot brake' : 'Try a pull') : shortcut
+  const button = last ? (savedRide ? 'Return to my run' : 'Start driving') : 'Next control →'
   el.innerHTML = `
-    <div class="lessonTop"><span>Lever ${index + 1} of ${count}</span>
+    <div class="lessonTop"><span>Control ${index + 1} of ${count}</span>
       <button id="skip">Skip tutorial</button>
     </div>
     <div class="lessonMeter">${Array.from({ length: count }, (_, i) => '<i class="' + (i <= index ? 'filled' : '') + '"></i>').join('')}</div>
     <div aria-live="polite"><h3>${title}</h3><p>${text}</p></div>
-    <div class="cue">${mobile.matches ? 'Try a pull · Car paused' : shortcut + ' · Car paused'}</div>
+    <div class="cue">${cue} · Car paused</div>
     <div class="lessonNav">
       ${index ? '<button id="lessonBack">Back</button>' : ''}
       <button id="continue" class="continue">${button}</button>
     </div>`
-  function changeLever(step) {
+  function changeControl(step) {
     resetKeys()
-    run.grip = run.track = 0
+    run.grip = run.track = run.foot = 0
     tutorial.index = index + step
   }
   $('#skip').onclick = exitLesson
-  if (index) $('#lessonBack').onclick = () => changeLever(-1)
-  $('#continue').onclick = last ? exitLesson : () => changeLever(1)
+  if (index) $('#lessonBack').onclick = () => changeControl(-1)
+  $('#continue').onclick = last ? exitLesson : () => changeControl(1)
 }
 function cableHud(r) {
   const button = $('#cableCue'),
@@ -759,17 +757,20 @@ function hud() {
   const key = tutorial
     ? tutorial.lesson.key
     : Object.keys(leverFor).find((k) => leverFor[k] === (held?.key ?? hoverLever))
-  hint.hidden = !['KeyW', 'KeyD', 'KeyE'].includes(key) || !!pitch || !!yaw
+  hint.hidden = !['KeyW', 'KeyD', 'Space'].includes(key) || !!pitch || !!yaw
   if (!hint.hidden) {
     const [x, y] = game.handle(key)
     hint.style.left = x + 'px'
     hint.style.top = y - 7 + 'px'
-    const level = key === 'KeyE' ? emergencyPull : r[leverFor[key]]
-    const action = held?.shortcut ? 'Drag ↑' : 'Drag ↓'
-    hint.textContent =
-      (key === 'KeyW' ? 'Grip' : key === 'KeyE' ? 'Emergency' : 'Brake') +
-      ' · ' +
-      (held?.moved || keys[key] || (key === 'KeyE' && level) ? percent(level) : action)
+    if (key === 'Space') {
+      hint.textContent = 'Foot brake · ' + (r.foot ? percent(r.foot) : 'Hold')
+    } else {
+      const action = held?.shortcut ? 'Drag ↑' : 'Drag ↓'
+      hint.textContent =
+        (key === 'KeyW' ? 'Grip' : 'Brake') +
+        ' · ' +
+        (held?.moved || keys[key] ? percent(r[leverFor[key]]) : action)
+    }
   }
   const raw = tutorial ? '' : advice()
   const extra = raw.match(/<b>(X|R|P|A)<\/b>/)
@@ -819,7 +820,7 @@ function lessonOption() {
       'tutorial',
       'play',
       tutorial ? 'Restart tutorial' : 'Driving tutorial',
-      'Explore the grip, track brake and red emergency lever while parked.',
+      'Try the grip, track brake and foot brake while parked.',
     ) +
     option(
       'table',

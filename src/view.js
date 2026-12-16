@@ -112,7 +112,9 @@ export async function view(canvas) {
       camera.rotation.set(tilt, -heading - spin, roll, 'YXZ')
       // Head inertia moves both the view through the windows and the cab.
       const look = yaw - jolt * 0.33
-      const nod = pitch - lean - head * 0.6 + jolt * 0.65
+      // Bring the floor pedal into view only for its parked preview.
+      const pedalView = lessonKey === 'Space' && !pull.practice
+      const nod = (pedalView ? -0.68 : pitch) - lean - head * 0.6 + jolt * 0.65
       camera.rotateY(look)
       camera.rotateX(nod - 0.067)
       const target = line.track.point(

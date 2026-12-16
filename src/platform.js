@@ -378,14 +378,17 @@ export function platform(root, clickable, fittings) {
   batch(fixed)
   const pullAngle = (pressure) => 0.44 * pressure * (1.4 - 0.4 * pressure)
   return {
-    levers: { KeyW: grip.lever, KeyD: track.lever, KeyE: slot },
+    targets: { KeyW: grip.lever, KeyD: track.lever, Space: pedal },
     resize(aspect) {
       aisle.scale.x = Math.min(1, aspect * 0.96)
     },
     handle(key, camera) {
-      const { height, lever } =
-        key === 'KeyE' ? { height: 0.8, lever: slot } : key === 'KeyW' ? grip : track
-      const pos = new T.Vector3(0, height + 0.026, 0.03).applyMatrix4(lever.matrixWorld).project(camera)
+      const { height, lever } = key === 'KeyW' ? grip : track
+      const pos =
+        key === 'Space'
+          ? new T.Vector3(0, 0.48, -0.18).applyMatrix4(pedal.matrixWorld)
+          : new T.Vector3(0, height + 0.026, 0.03).applyMatrix4(lever.matrixWorld)
+      pos.project(camera)
       return [((pos.x + 1) * innerWidth) / 2, ((1 - pos.y) * innerHeight) / 2]
     },
     draw(run, emergencyPull) {

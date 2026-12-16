@@ -222,7 +222,7 @@ test('drag values control each lever only as long as held', () => {
 })
 for (const mouse of [false, true])
   test(
-    'lever guide stays parked and advances only on request with ' + (mouse ? 'drags' : 'keys'),
+    'control guide stays parked and advances only on request with ' + (mouse ? 'drags' : 'keys'),
     () => {
       const game = car(),
         guide = new LeverGuide()
@@ -244,8 +244,13 @@ for (const mouse of [false, true])
       assert.equal(game.track, 0.65)
       assert.equal(game.grip, 0)
       guide.index++
-      tryLever({ KeyE: 1 })
-      assert.equal(guide.stage, 'slot')
+      tryLever({ Space: 1, KeyE: 1, ...grip, ...track })
+      assert.equal(guide.stage, 'foot')
+      assert.equal(game.foot, 1)
+      assert.equal(game.grip, 0)
+      assert.equal(game.track, 0)
+      tryLever({})
+      assert.equal(game.foot, 0)
       assert.ok(guide.last && !game.slot)
       assert.equal(game.s, start)
       assert.equal(game.v, 0)
@@ -346,10 +351,10 @@ test('passengers react to actual braking and the penalty applies to that stop', 
   assert.equal(stopped.ride.count, 0)
 })
 
-test('the lever guide can be read without moving the controls', () => {
+test('the control guide can be read without moving the controls', () => {
   const guide = new LeverGuide()
   assert.equal(guide.count, 3)
-  for (const [i, key] of ['KeyW', 'KeyD', 'KeyE'].entries()) {
+  for (const [i, key] of ['KeyW', 'KeyD', 'Space'].entries()) {
     guide.index = i
     assert.equal(guide.lesson.key, key)
     assert.ok(guide.lesson.text.length > 0)

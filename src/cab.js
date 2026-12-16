@@ -147,7 +147,7 @@ export function cabin(t) {
   }
   const gong = gongRig(scene, root, clickable, fittings)
   const controls = platform(root, clickable, fittings)
-  const highlight = leverHighlight(scene, camera, controls.levers)
+  const highlight = leverHighlight(scene, camera, controls.targets)
   const ray = new T.Raycaster()
   const pos = new T.Vector2()
 
