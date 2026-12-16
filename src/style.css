@@ -1288,10 +1288,9 @@ summary {
 #tableControls[data-phase='done'] small {
   display: none;
 }
-#turnPush {
+#turnDepart {
   background: var(--gold);
   color: #21180b;
-  flex: 1.7;
 }
 .actions button.on {
   transform: translateY(2px);
@@ -1325,17 +1324,42 @@ summary {
   }
 }
 
+@media (max-width: 360px) {
+  #turnStep {
+    font-size: 13px;
+  }
+  #turnBrake {
+    padding-inline: 14px;
+  }
+}
+@media (max-width: 519px) {
+  #tableControls:is([data-phase='load'], [data-phase='exit']) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 14px;
+    align-items: center;
+  }
+  #tableControls:is([data-phase='load'], [data-phase='exit']) .actions {
+    grid-area: 1 / 2 / 3;
+  }
+  #tableControls:is([data-phase='load'], [data-phase='exit']) .bar {
+    margin: 6px 0 0;
+  }
+  #tableControls small {
+    grid-column: 1 / -1;
+  }
+}
 @media (min-width: 520px) {
-  #tableControls[data-phase='spin'] {
+  #tableControls:not([data-phase='done']) {
     display: grid;
     grid-template-columns: 1fr auto;
     column-gap: 18px;
     width: min(580px, 94vw);
   }
-  #tableControls[data-phase='spin'] .bar {
+  #tableControls:not([data-phase='done']) .bar {
     margin: 8px 0 0;
   }
-  #tableControls[data-phase='spin'] .actions {
+  #tableControls:not([data-phase='done']) .actions {
     grid-area: 1 / 2 / 4;
   }
 }

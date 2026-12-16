@@ -221,8 +221,10 @@ try {
   await page.waitForFunction(() => parseInt(document.querySelector('#turnReadout').textContent) > 0)
   for (const expected of ['load', 'spin', 'exit']) {
     assert.equal(await phase(), expected)
+    assert.deepEqual(await page.locator('#tableControls .actions button:visible').allTextContents(), [
+      'Brake',
+    ])
     if (expected === 'spin') {
-      assert.ok(await page.locator('#turnPush').isHidden())
       assert.ok(await page.locator('#pushPad').isHidden())
       const points = await page
         .locator('#rimGuide path')
@@ -266,8 +268,11 @@ try {
       await session?.detach()
       continue
     }
+    // The car can coast into the next phase and hide the pad between taps.
+    const pad = await page.locator('#pushPad').boundingBox()
+    assert.ok(pad)
     for (let count = 0; count < 50 && (await phase()) === expected; count++) {
-      await page.tap('#turnPush')
+      await page.touchscreen.tap(pad.x + pad.width / 2, pad.y + pad.height / 2)
       await page.waitForTimeout(420)
     }
   }
@@ -279,7 +284,9 @@ try {
   await page.tap('#points [data-branch="' + departure + '"]')
   assert.equal(await selected(), String(departure))
   await page.waitForTimeout(450)
-  await page.tap('#turnPush')
+  assert.ok(await page.locator('#pushPad').isHidden())
+  assert.ok(await page.locator('#turnBrake').isHidden())
+  await page.tap('#turnDepart')
   await page.waitForSelector('#turntable', { state: 'hidden' })
   await page.waitForFunction(
     (stop) => document.querySelector('#stop').textContent === stop,

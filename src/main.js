@@ -1251,36 +1251,31 @@ function drawRim() {
 }
 function updateTable() {
   const { phase, angle, progress } = turn
-  const [instruction, action] = {
-    load: ['Push toward the table', 'Push on'],
-    spin: ['Trace the gold rim', ''],
-    exit: ['Push away from the table', 'Push off'],
-    done: [
-      'Departure switch',
-      'Drive to ' +
-        (turn.departure === 1
-          ? turn.car.line.route.to
-          : (turn.car.line.route.returnRoute ?? turn.car.line.route).from),
-    ],
-  }[phase]
-  $('#pushPad').hidden = phase === 'done' || phase === 'spin'
-  $('#turnPush').hidden = phase === 'spin'
-  $('#rimGuide').classList.toggle('active', phase === 'spin')
   if (turn.displayed !== phase) {
     clearStroke()
-    if (phase === 'done') turn.readyAt = performance.now() + 350
     turn.displayed = phase
     $('#tableControls').dataset.phase = phase
-    $('#tableControls small').textContent =
-      phase === 'done'
-        ? 'Select a track, then tap the destination.'
-        : {
-            load: 'Push the car forward ↗ or slide the palm up repeatedly.',
-            spin: 'Drag in a circle with your finger or mouse. Keep sweeping in the same direction.',
-            exit: 'Push the car toward you ↙ or slide the palm up repeatedly.',
-          }[phase]
+    pad.hidden = phase === 'done' || phase === 'spin'
+    $('#rimGuide').classList.toggle('active', phase === 'spin')
+    turnBrake.hidden = phase === 'done'
+    $('#turnDepart').hidden = phase !== 'done'
+    if (phase === 'done') {
+      turn.readyAt = performance.now() + 350
+      const route = turn.car.line.route
+      $('#turnDepart').textContent =
+        'Drive to ' + (turn.departure === 1 ? route.to : (route.returnRoute ?? route).from)
+    }
+    const [instruction, hint] = {
+      load: ['Push onto the table', 'Tap Push, swipe up, or drag the car ↗.'],
+      spin: [
+        'Trace the gold rim',
+        'Drag in a circle with your finger or mouse. Keep sweeping in the same direction.',
+      ],
+      exit: ['Push off the table', 'Tap Push, swipe up, or drag the car ↙.'],
+      done: ['Departure switch', 'Select a track, then tap the destination.'],
+    }[phase]
     $('#turnStep').textContent = instruction
-    $('#turnPush').textContent = action
+    $('#tableControls small').textContent = hint
   }
   if (phase === 'done')
     for (const b of document.querySelectorAll('#points button'))
@@ -1294,9 +1289,7 @@ function updateTable() {
         ? Math.floor(angle) + '° / 180°'
         : Math.floor(progress * 100) + '%'
   $('#turnFill').style.width = progress * 100 + '%'
-  $('#turnPush').classList.toggle('on', turn.push || turn.effort > 0.01)
-  $('#turnBrake').classList.toggle('on', turn.brake)
-  $('#turnBrake').hidden = phase === 'done'
+  turnBrake.classList.toggle('on', turn.brake)
 }
 $('#points').onclick = (e) => {
   const b = e.target.closest('[data-branch]')
@@ -1304,31 +1297,24 @@ $('#points').onclick = (e) => {
   turn.selectBranch(+b.dataset.branch)
   updateTable()
 }
-for (const action of ['turnPush', 'turnBrake']) {
-  const b = $('#' + action),
-    brake = action === 'turnBrake'
-  b.onpointerdown = (e) => {
-    if (!turn || e.button !== 0) return
-    e.preventDefault()
-    if (turn.phase === 'done') {
-      driveBack()
-      return
-    }
-    b.setPointerCapture(e.pointerId)
-    turn.press(brake)
-    updateTable()
-  }
-  b.onlostpointercapture = () => {
-    if (turn) turn[brake ? 'brake' : 'push'] = false
-  }
-  b.onclick = (e) => {
-    if (!turn || e.detail !== 0 || e.pointerType) return
-    if (turn.phase === 'done') driveBack()
-    else {
-      turn.press(brake)
-      turn.release()
-    }
-  }
+$('#turnDepart').onclick = () => {
+  if (turn?.phase === 'done') driveBack()
+}
+const turnBrake = $('#turnBrake')
+turnBrake.onpointerdown = (e) => {
+  if (!turn || e.button !== 0) return
+  e.preventDefault()
+  turnBrake.setPointerCapture(e.pointerId)
+  turn.press(true)
+  updateTable()
+}
+turnBrake.onlostpointercapture = () => {
+  if (turn) turn.brake = false
+}
+turnBrake.onclick = (e) => {
+  if (!turn || e.detail !== 0 || e.pointerType) return
+  turn.press(true)
+  turn.brake = false
 }
 // A hand can slide back to reset and push again without lifting.
 const pad = $('#pushPad')
