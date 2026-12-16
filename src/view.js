@@ -52,6 +52,7 @@ export async function view(canvas) {
   let world, line
   return {
     hit: cab.hit,
+    deckRing: () => world.deckRing(camera),
     deckPoint: (x, y) => world?.deckPoint(camera, x, y),
     handle: cab.handle,
     draw(run, pull, yaw, pitch, emergencyPull, turn) {

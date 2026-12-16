@@ -71,10 +71,10 @@ try {
   await page.waitForTimeout(380)
   assert.equal(await page.textContent('#count'), '5 strikes')
   await page.tap('#return')
-  await page.waitForSelector('#lesson[data-stage=bell]')
+  await page.waitForSelector('#lesson[data-stage=grip]')
   await page.touchscreen.tap(323, 322)
   await page.touchscreen.tap(323, 322)
-  await page.waitForSelector('#lesson[data-stage=pull]')
+  await page.waitForSelector('#lesson[data-stage=grip]')
   assert.equal(await page.locator('#keys button:visible').count(), 1)
   assert.ok(await page.locator('#schedule').isHidden())
   const gripHint = await page.locator('#handleHint').boundingBox()
@@ -85,7 +85,16 @@ try {
   await page.mouse.move(handX, handY + 54, { steps: 4 })
   await page.waitForFunction(() => parseInt(document.querySelector('#grip').textContent) >= 40)
   await page.mouse.up()
-  await page.tap('#skip')
+  await page.tap('#continue')
+  await page.waitForSelector('#lesson[data-stage=track]')
+  await page.tap('#continue')
+  await page.waitForSelector('#lesson[data-stage=slot]')
+  await page.tap('#lessonBack')
+  await page.waitForSelector('#lesson[data-stage=track]')
+  await page.tap('#continue')
+  await page.waitForSelector('#lesson[data-stage=slot]')
+  await page.tap('#continue')
+  await page.waitForSelector('#lesson', { state: 'hidden' })
   await page.tap('#schedule')
   assert.equal(await page.textContent('dialog h2'), 'Run schedule')
   assert.equal(await page.locator('.timetable tbody tr').count(), 4)
@@ -200,12 +209,49 @@ try {
   for (const expected of ['load', 'spin', 'exit']) {
     assert.equal(await phase(), expected)
     if (expected === 'spin') {
-      // Push tangentially on the near rim. Motion starts during contact.
-      await page.mouse.move(152, 481)
+      assert.ok(await page.locator('#turnPush').isHidden())
+      assert.ok(await page.locator('#pushPad').isHidden())
+      const points = await page
+        .locator('#rimGuide path')
+        .first()
+        .evaluate((path) =>
+          Array.from({ length: 17 }, (_, i) => {
+            const { x, y } = path.getPointAtLength(path.getTotalLength() * (0.12 + i / 48))
+            return { x, y }
+          }),
+        )
+      if (market) points.reverse()
+      await page.keyboard.press('p')
+      await page.mouse.move(points[0].x, points[0].y)
       await page.mouse.down()
-      await page.mouse.move(250, 481, { steps: 7 })
-      await page.waitForFunction(() => parseInt(document.querySelector('#turnReadout').textContent) > 0)
+      await page.mouse.move(points.at(-1).x, points.at(-1).y, { steps: 12 })
       await page.mouse.up()
+      await page.waitForTimeout(300)
+      assert.equal(await page.textContent('#turnReadout'), '0° / 180°')
+      const session = wk ? null : await page.context().newCDPSession(page)
+      for (let count = 0; count < 18 && (await phase()) === 'spin'; count++) {
+        if (wk) {
+          await page.mouse.move(points[0].x, points[0].y)
+          await page.mouse.down()
+          for (const { x, y } of points.slice(1)) await page.mouse.move(x, y)
+          await page.mouse.up()
+        } else {
+          for (const [i, p] of points.entries())
+            await session.send('Input.dispatchTouchEvent', {
+              type: i ? 'touchMove' : 'touchStart',
+              touchPoints: [{ id: 1, ...p }],
+            })
+          await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        }
+        await page.waitForTimeout(350)
+        if (!count)
+          assert.equal(
+            await page.textContent('#turnStep'),
+            market ? 'Sweep counterclockwise' : 'Sweep clockwise',
+          )
+      }
+      await session?.detach()
+      continue
     }
     for (let count = 0; count < 50 && (await phase()) === expected; count++) {
       await page.tap('#turnPush')

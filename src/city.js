@@ -538,7 +538,7 @@ export function city(scene, line, t) {
     tireShadows.count = 0
     let riders = 0
     for (const lane of run.street.lanes) {
-      for (const group of [lane.cars, lane.waiting, lane.doubles]) {
+      for (const group of [lane.cars, lane.waiting, lane.doubles, lane.turning]) {
         for (const car of group) {
           if (Math.abs(run.s - car.s) > 300) continue
           const p = streetPose(line, car)
@@ -698,6 +698,16 @@ export function city(scene, line, t) {
     root.remove(o)
   }
   return {
+    deckRing(camera) {
+      const y = activeDeck === tables.get(0)?.base ? 0.013 : 0.15
+      return Array.from({ length: 96 }, (_, i) => {
+        const a = (i * Math.PI) / 48
+        const p = new T.Vector3(5.05 * Math.cos(a), y, 5.05 * Math.sin(a))
+          .applyMatrix4(activeDeck.matrixWorld)
+          .project(camera)
+        return [((1 + p.x) * innerWidth) / 2, ((1 - p.y) * innerHeight) / 2]
+      })
+    },
     deckPoint(camera, x, y) {
       if (!activeDeck) return
       const ray = new T.Raycaster()
@@ -746,6 +756,12 @@ export function city(scene, line, t) {
         if (camera.aspect < 0.89) eye.set(5.8, 10, 14).multiplyScalar(0.76 / camera.aspect)
         const focus = new T.Vector3(0, 0.65, Math.abs(turn.offset) * 0.8)
         if (terminal === 0) marketCamera(eye, focus, camera.aspect, turn.offset)
+        if (turn.phase === 'spin') {
+          // Expose the entire rim above the controls, even on narrow phones.
+          const span = Math.min(0.83 * camera.aspect, innerHeight < 550 ? 0.57 : 0.64)
+          eye.set(4, 15, 7).setLength(5.2 / (span * Math.tan((camera.fov * Math.PI) / 360)))
+          focus.set(0, -1.9, 0)
+        }
         if (turn.phase === 'done') {
           // Look over the car toward the points in the driving direction.
           focus.set(0, 0, 21)

@@ -34,14 +34,14 @@ export class Turntable {
     this.push = this.brake = false
   }
   effort = 0
-  spinSign = 1
+  spinSign = 0
   press(brake = false) {
     if (this.phase === 'done') return
     if (brake) {
       this.brake = true
       this.effort = 0
       this.speed = Math.max(0, this.speed - 0.22)
-    } else if (!this.push && !this.brake) {
+    } else if (this.phase !== 'spin' && !this.push && !this.brake) {
       this.push = true
       this.shove(1)
     }
@@ -49,7 +49,20 @@ export class Turntable {
   // A stroke contributes force over time. Longer pushes build momentum.
   // Simply holding contact has no effect once the stroke is spent.
   shove(amount, start = true) {
-    if (this.phase === 'done' || this.brake || amount <= 0) return
+    if (this.phase === 'spin' || this.phase === 'done') return
+    this.#apply(amount, start)
+  }
+  sweep(stroke, point) {
+    if (this.phase !== 'spin' || this.brake) return
+    const arc = stroke.move(point)
+    if (!arc) return
+    this.spinSign ||= Math.sign(arc)
+    if (arc * this.spinSign <= 0) return
+    this.#apply(Math.abs(arc) * 1.45, !stroke.pushed)
+    stroke.pushed = true
+  }
+  #apply(amount, start) {
+    if (this.brake || amount <= 0) return
     if (start) this.emit('push')
     this.effort = Math.min(0.78, this.effort + 0.52 * amount)
   }
@@ -95,4 +108,41 @@ export class Turntable {
 export function rimSweep(a, b) {
   if (!a || !b || Math.hypot(a.x, a.z) < 0.7 || Math.hypot(b.x, b.z) < 0.7) return 0
   return Math.atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z)
+}
+
+// Sample by angular distance, independent of pointer event frequency.
+// A straight chord changes polar angle too. Require two successive chords
+// that bend in the direction of travel before crediting any of the arc.
+export class RimStroke {
+  constructor(point) {
+    this.move(point)
+  }
+  move(point) {
+    const radius = point && Math.hypot(point.x, point.z)
+    if (!radius || radius < 3.55 || radius > 6.55) {
+      this.last = this.previous = null
+      return 0
+    }
+    const a = this.previous,
+      b = this.last
+    const arc = rimSweep(b, point)
+    if (b && Math.abs(arc) < 0.23) return 0
+    this.last = point
+    if (!b || Math.abs(arc) > 1.05) {
+      this.previous = null
+      this.moving = false
+      return 0
+    }
+    this.previous = b
+    if (!a) return 0
+    const before = rimSweep(a, b)
+    const bend = rimSweep({ x: b.x - a.x, z: b.z - a.z }, { x: point.x - b.x, z: point.z - b.z })
+    if (before * arc <= 0 || bend * Math.sign(arc) < 0.09 || Math.abs(bend) > 1.35) {
+      this.moving = false
+      return 0
+    }
+    const travel = this.moving ? arc : before + arc
+    this.moving = true
+    return travel
+  }
 }

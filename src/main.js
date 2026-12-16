@@ -1,8 +1,8 @@
 import { clock, punctualityBonus, tolerance } from './schedule.js'
-import { Turntable, rimSweep } from './turntable.js'
+import { Turntable, RimStroke } from './turntable.js'
 import { BellPull } from './bell.js'
 import { complaints, comfortCost } from './ride.js'
-import { FirstDrive } from './tutorial.js'
+import { LeverGuide } from './tutorial.js'
 import { gripDemo, inspection, incident } from './guide.js'
 import './style.css'
 import {
@@ -146,17 +146,20 @@ function event(name, points, strength) {
   }
 }
 function start(i, training = false, direction = 1) {
-  if (training && !tutorial && run?.started && !run.ended && !run.crash) savedRide = { run, lineIndex }
+  if (training && !tutorial && run && !run.ended && !run.crash) savedRide = { run, lineIndex }
   if (!training) {
     if (tutorial) remember()
     savedRide = undefined
   }
   sound.cancelGongs()
-  tutorial = training ? new FirstDrive() : null
+  tutorial = training ? new LeverGuide() : null
   lessonStamp = ''
   lineIndex = i
   run = new Run(buildLine(routes[i]), event, direction)
-  if (training) run.schedule = null
+  if (training) {
+    run.schedule = null
+    run.track = 0
+  }
   $('#lineName').textContent = routes[i].name
   $('#direction').textContent = 'To ' + (direction > 0 ? routes[i].destination : run.terminal)
   yaw = pitch = 0
@@ -164,21 +167,18 @@ function start(i, training = false, direction = 1) {
   passenger()
   resume()
 }
-function exitLesson(restore) {
+function exitLesson() {
   remember()
-  if (restore && !savedRide) {
+  if (!savedRide) {
     start(0)
     return
   }
   tutorial = null
-  if (!restore) run.resetSchedule()
-  if (restore) {
-    run = savedRide.run
-    lineIndex = savedRide.lineIndex
-    $('#lineName').textContent = routes[lineIndex].name
-    $('#direction').textContent =
-      'To ' + (run.direction < 0 ? run.line.route.from : routes[lineIndex].destination)
-  }
+  run = savedRide.run
+  lineIndex = savedRide.lineIndex
+  $('#lineName').textContent = routes[lineIndex].name
+  $('#direction').textContent =
+    'To ' + (run.direction < 0 ? run.line.route.from : routes[lineIndex].destination)
   savedRide = undefined
   sound.cancelGongs()
   resetKeys()
@@ -250,7 +250,10 @@ function press(code, half = false) {
   if (code in keys) keys[code] = half && leverFor[code] ? 0.5 : 1
   buttonFor(code)?.classList.add('on')
   if (code === 'KeyB' || code === 'Double') ring(code === 'Double' ? 2 : 1)
-  if (tutorial) return
+  if (tutorial) {
+    if (code === 'KeyE' && tutorial.stage === 'slot') emergencyPull = 1
+    return
+  }
   // Catch brief parking brake releases even between two animation frames.
   if (code === 'KeyA' && !run.boarding) run.parked = false
   if (code === 'KeyX') run.drop()
@@ -259,6 +262,7 @@ function press(code, half = false) {
   if (code === 'KeyR' && !run.drifting) run.crewAssist()
 }
 function release(code, id = 'key') {
+  if (code === 'KeyE' && tutorial) emergencyPull = 0
   if (code === 'Space') {
     pedals.delete(id)
     if (pedals.size) return
@@ -372,7 +376,8 @@ canvas.onpointerdown = (e) => {
   // Give the exposed metal handles at least a finger-width target on small screens.
   if (!key && mobile.matches && !pull.practice && !pitch && !yaw) {
     let nearest = 26
-    for (const [code, lever] of Object.entries(leverFor)) {
+    const handles = tutorial?.stage === 'slot' ? { KeyE: 'KeyE' } : leverFor
+    for (const [code, lever] of Object.entries(handles)) {
       const [x, y] = game.handle(code)
       const dx = Math.abs(e.clientX - x)
       if (dx < nearest && e.clientY >= y - 8 && e.clientY <= y + Math.min(135, innerHeight * 0.18)) {
@@ -383,7 +388,7 @@ canvas.onpointerdown = (e) => {
   }
   if (pull.practice && key !== 'KeyB') return
   if (e.button !== 0) return
-  if (tutorial && key === 'KeyE') return
+  if (tutorial && key === 'KeyE' && tutorial.stage !== 'slot') return
   beginDrag(e, key)
 }
 function beginDrag(e, key, shortcut = false) {
@@ -439,7 +444,7 @@ function moveDrag(e) {
   if (run.boarding || run.ended || run.slot) return
   if (drag.key === 'KeyE') {
     emergencyPull = clamp(dy / Math.min(105, innerHeight * 0.12))
-    if (emergencyPull === 1) run.emergency()
+    if (!tutorial && emergencyPull === 1) run.emergency()
     return
   }
   if (drag.key === 'grip' && run.dropped) return
@@ -478,6 +483,10 @@ function endDrag(e) {
   else yaw = pitch = 0
   canvas.style.cursor = 'grab'
 }
+function driverName(car) {
+  if (car.plan?.committed) return car.plan.obstacle ? 'Passing car' : 'Car turning left'
+  return car.delivery ? 'Moped' : 'Car'
+}
 function advice() {
   const r = run,
     d = r.remaining
@@ -490,10 +499,16 @@ function advice() {
   if (r.speed < -0.2) return 'Rolling back · Hold <b>D</b> + <b>Space</b>'
   const lead = r.street.lead
   if (lead && lead.distance < 15 && lead.car.speed < Math.max(1, r.v + 0.3)) {
-    const who = lead.car.delivery ? 'Moped' : 'Car'
-    return who + ' ahead · ' + (r.v < 0.1 ? 'Hold until it moves' : 'Brake now')
+    const who = driverName(lead.car)
+    return (
+      who +
+      (lead.car.plan?.committed ? ' · ' : ' ahead · ') +
+      (r.v < 0.1 ? 'Hold until clear' : 'Brake now')
+    )
   }
   const waymo = r.street.ahead(r)
+  if (lead?.car.plan?.committed && lead.car.plan.obstacle && waymo?.called)
+    return 'Car passing the Waymo · Wait for both to clear'
   if (waymo?.moving) return 'Waymo pulling away · Give it room'
   if (waymo && waymo.distance < 20 && r.v > 0.5) return 'Brake now · Wait for the Waymo to move'
   if (waymo && !waymo.called)
@@ -576,86 +591,41 @@ function touchAdvice(text) {
 }
 function lessonCard() {
   const el = $('#lesson')
-  const status = tutorial
-    ? [mobile.matches, tutorial.stage, tutorial.strikes, tutorial.slipping, tutorial.waiting(keys)].join(
-        '/',
-      )
-    : 'off'
+  const status = tutorial ? [mobile.matches, tutorial.stage].join('/') : 'off'
   if (lessonStamp === status) return
   lessonStamp = status
   el.hidden = !tutorial
   document.body.classList.toggle('training', !!tutorial)
   document.querySelectorAll('#keys button').forEach((b) => {
-    b.classList.toggle(
-      'target',
-      !!tutorial &&
-        (b.dataset.key === tutorial.lesson.key ||
-          (b.dataset.key === 'Double' && tutorial.stage === 'bell')),
-    )
+    b.classList.toggle('target', b.dataset.key === tutorial?.lesson.key)
   })
   if (!tutorial) {
     el.replaceChildren()
     return
   }
-  const { number, title, text, key } = tutorial.lesson
-  const touchLesson = {
-    bell: 'Tap the wooden handle on the right twice, or pull the rope down twice. Lift between rings.',
-    pull: 'Drag the center lever down a little and hold. Start at 25%, then pull farther to take the cable.',
-    warn: 'Tap the hanging bell handle to warn people at Chestnut Street. You can let go of the grip while paused.',
-    approach: 'Pull the center lever down again and hold until the brake cue.',
-    release: 'Lift your finger from the center lever. The cable slides freely through the jaws.',
-    track: 'Pull the right lever halfway down and hold. A hard pull can jolt the riders.',
-    foot: 'Ease off the right lever. Hold Foot brake at the bottom right to finish the stop smoothly.',
-  }
-  const touchCue = {
-    KeyW: 'Drag the center lever ↓',
-    KeyD: 'Drag the right lever ↓',
-    KeyB: 'Tap or pull the rope',
-    Space: 'Hold Foot brake',
-  }
-  const finished = tutorial.complete
-  const waiting = tutorial.waiting(keys)
-  const label = finished ? 'Lesson complete' : 'Tutorial · ' + number + ' of 7'
-  const half = tutorial.stage === 'bell' && tutorial.strikes === 1
+  const { title, text, shortcut } = tutorial.lesson
+  const { index, count, last } = tutorial
   el.dataset.stage = tutorial.stage
-  el.innerHTML =
-    '<div class="lessonTop"><span>' +
-    label +
-    '</span>' +
-    (!finished ? '<button id="skip">Skip tutorial</button>' : '') +
-    '</div>' +
-    '<div class="lessonMeter">' +
-    Array.from({ length: 7 }, (_, i) => '<i class="' + (i < number ? 'filled' : '') + '"></i>').join(
-      '',
-    ) +
-    '</div>' +
-    '<div aria-live="polite"><h3>' +
-    (tutorial.slipping ? 'Before you outrun the cable' : half ? 'One more ring' : title) +
-    '</h3><p>' +
-    (tutorial.slipping
-      ? 'Build to 70% now, before reaching 9.5 mph. If you go faster than the cable, release the grip and use the brakes. Grabbing it to slow down can damage it.'
-      : half
-        ? 'Lift the rope back up, then snap it down again.'
-        : mobile.matches
-          ? (touchLesson[tutorial.stage] ?? text)
-          : text) +
-    '</p></div>' +
-    (finished
-      ? '<button id="continue" class="continue">' +
-        (savedRide ? 'Return to my run' : 'Continue driving') +
-        '</button>'
-      : '<div class="cue">' +
-        (waiting ? 'Practice paused · ' : '') +
-        ((mobile.matches
-          ? touchCue
-          : {
-              KeyW: '↓ Pull and hold  /  W',
-              KeyD: '↓ Pull and hold  /  D',
-              KeyB: 'Pull the rope  /  B',
-              Space: 'Hold Foot brake  /  Space',
-            })[key] || (tutorial.stage === 'release' ? 'Release the grip' : 'Wait for clearance')) +
-        '</div>')
-  el.querySelector('button').onclick = () => exitLesson(!finished || !!savedRide)
+  const button = last ? (savedRide ? 'Return to my run' : 'Start driving') : 'Next lever →'
+  el.innerHTML = `
+    <div class="lessonTop"><span>Lever ${index + 1} of ${count}</span>
+      <button id="skip">Skip tutorial</button>
+    </div>
+    <div class="lessonMeter">${Array.from({ length: count }, (_, i) => '<i class="' + (i <= index ? 'filled' : '') + '"></i>').join('')}</div>
+    <div aria-live="polite"><h3>${title}</h3><p>${text}</p></div>
+    <div class="cue">${mobile.matches ? 'Try a pull · Car paused' : shortcut + ' · Car paused'}</div>
+    <div class="lessonNav">
+      ${index ? '<button id="lessonBack">Back</button>' : ''}
+      <button id="continue" class="continue">${button}</button>
+    </div>`
+  function changeLever(step) {
+    resetKeys()
+    run.grip = run.track = 0
+    tutorial.index = index + step
+  }
+  $('#skip').onclick = exitLesson
+  if (index) $('#lessonBack').onclick = () => changeLever(-1)
+  $('#continue').onclick = last ? exitLesson : () => changeLever(1)
 }
 function cableHud(r) {
   const button = $('#cableCue'),
@@ -720,7 +690,13 @@ function hud() {
     bend = r.bend,
     road = $('#roadCue')
   road.hidden = !!tutorial || !!r.crash || (!signal && !bend && !waymo && !lead && r.speed >= -0.2)
-  if (!road.hidden && waymo && r.speed >= -0.2 && (!signal || waymo.distance < signal.distance)) {
+  if (
+    !road.hidden &&
+    waymo &&
+    r.speed >= -0.2 &&
+    (!signal || waymo.distance < signal.distance) &&
+    !(waymo.called && lead && lead.distance < waymo.distance - 6.3)
+  ) {
     const feet = Math.round(Math.max(0, waymo.distance - 6.3) * 3.28)
     road.dataset.light = waymo.distance < 20 ? 'red' : 'amber'
     road.textContent = waymo.moving
@@ -739,8 +715,8 @@ function hud() {
     const prefix = light === 'red' ? 'Red · ' : light === 'amber' ? 'Yellow · ' : ''
     road.textContent =
       prefix +
-      (lead.car.delivery ? 'Moped' : 'Car') +
-      (stopped ? ' stopped' : ' ahead') +
+      driverName(lead.car) +
+      (stopped ? ' · Stop' : lead.car.plan?.committed ? '' : ' ahead') +
       ' · ' +
       Math.round(Math.max(0, lead.distance) * 3.28) +
       ' ft'
@@ -781,17 +757,17 @@ function hud() {
   const key = tutorial
     ? tutorial.lesson.key
     : Object.keys(leverFor).find((k) => leverFor[k] === (held?.key ?? hoverLever))
-  hint.hidden = !['KeyW', 'KeyD'].includes(key) || !!pitch || !!yaw
+  hint.hidden = !['KeyW', 'KeyD', 'KeyE'].includes(key) || !!pitch || !!yaw
   if (!hint.hidden) {
     const [x, y] = game.handle(key)
     hint.style.left = x + 'px'
     hint.style.top = y - 7 + 'px'
-    const level = r[leverFor[key]]
+    const level = key === 'KeyE' ? emergencyPull : r[leverFor[key]]
     const action = held?.shortcut ? 'Drag ↑' : 'Drag ↓'
     hint.textContent =
-      (key === 'KeyW' ? 'Grip' : 'Brake') +
+      (key === 'KeyW' ? 'Grip' : key === 'KeyE' ? 'Emergency' : 'Brake') +
       ' · ' +
-      (tutorial?.slipping ? percent(level) + ' ↓' : held?.moved || keys[key] ? percent(level) : action)
+      (held?.moved || keys[key] || (key === 'KeyE' && level) ? percent(level) : action)
   }
   const raw = tutorial ? '' : advice()
   const extra = raw.match(/<b>(X|R|P|A)<\/b>/)
@@ -841,7 +817,7 @@ function lessonOption() {
       'tutorial',
       'play',
       tutorial ? 'Restart tutorial' : 'Driving tutorial',
-      'Practice the bell, grip and brakes on Hyde Street.',
+      'Explore the grip, track brake and red emergency lever while parked.',
     ) +
     option(
       'table',
@@ -910,6 +886,12 @@ function trafficReport({ maneuver, street, speed }) {
     return (
       'Collision with a delivery moped' + where + 'Watch for riders leaving the curb and brake early.'
     )
+  if (maneuver === 'left')
+    return (
+      'Collision with a driver turning left' +
+      where +
+      'Watch for the left signal and wait until the rear of the car clears the rails.'
+    )
   if (maneuver === 'following')
     return (
       'Collision with a car ahead' + where + 'Leave extra braking distance behind traffic on the rails.'
@@ -972,8 +954,8 @@ function menu(type) {
   <p>Tap the grip meter or press <b>G</b> for an inspection. Worn or overheated dies lose traction. The crew stops service for severe damage. These are simulated effects for play.</p>
   <h3>Let go and take rope</h3><p>An upright lever leaves the rope in the jaws. At a let-go, push the center lever fully forward, tap the drop prompt or press <b>X</b> before the marker. Missing it can force the rope out and damage both grip and cable.</p>
   <p>On Powell toward the Wharf, coast from California to Jackson. Toward Market, pick up just beyond California. Brake for each stop. If you stall with the cable out, release the brakes and swipe up on Push or tap <b>P</b>. At a pickup, stop fully, wait for boarding to finish and tap <b>Pick up</b> or press <b>R</b>. Then apply the grip gradually. Try this in <b>Let-go drill</b>.</p>
-  <h3>Cross traffic and hills</h3><p>Watch the signal above the street. The colored cue counts down to a safe waiting point before the crosswalk. Brake for yellow or red and hold until green. Cars can hit your front or rear. Cars share the rails and can stop in front of you. The car or moped distance counts down to contact. Allow room to brake. Watch for delivery riders with red DoorDash bags leaving the curb. Wait for the whole Muni bus to clear on a red signal and cross only on green. Drivers may swing onto the rails to pass a double-parked Waymo. Watch for a white car with a rooftop sensor and flashing hazards. When “Waymo · Ring bell” appears, tap the hanging handle or press <b>B</b> once. Brake until the Waymo clears your track. In this game it stays put until you ring. Releasing the brakes on a climb lets you roll backward. Pull the track brake and hold the foot brake to catch the car, then build grip before letting go.</p>
-  <h3>Turn the car</h3><p>The tutorial continues to Hyde & Beach. Turn there, drive through Union Square to Powell & Market and turn again for the Wharf. Push the car toward the table, sweep around the rim and push the car back onto the track. You can also slide the palm up, draw it back down and push again. Each button tap or <b>P</b> press gives one shove. Hold <b>D</b> to brake. The table locks at 180°. The single track splits at a switch. It defaults to the right-hand return track. Select either track, then tap the destination to drive. The real inbound Powell–Hyde service uses Washington instead of Jackson. California cars change ends without turning.</p>
+  <h3>Cross traffic and hills</h3><p>Watch the signal above the street. The colored cue counts down to a safe waiting point before the crosswalk. Brake for yellow or red and hold until green. Cars can hit your front or rear. Drivers may cut across the rails and stop to turn left. Wait until the rear of the car clears your track. The car or moped distance counts down to contact. Allow room to brake. Watch for delivery riders with red DoorDash bags leaving the curb. Wait for the whole Muni bus to clear on a red signal and cross only on green. Drivers may swing onto the rails to pass a double-parked Waymo. Watch for a white car with a rooftop sensor and flashing hazards. When “Waymo · Ring bell” appears, tap the hanging handle or press <b>B</b> once. Brake until the Waymo clears your track. In this game it stays put until you ring. Releasing the brakes on a climb lets you roll backward. Pull the track brake and hold the foot brake to catch the car, then build grip before letting go.</p>
+  <h3>Turn the car</h3><p>Drive down Hyde to the turntable at Hyde & Beach. Turn there, drive through Union Square to Powell & Market and turn again for the Wharf. To push on and off, slide the palm up, tap Push or press <b>P</b>. To rotate, drag along the gold rim with your finger or mouse. Trace a curve in either direction, then keep sweeping that way. Lift and repeat or draw continuous circles. Hold <b>D</b> to brake. The table locks at 180°. The single track splits at a switch. It defaults to the right-hand return track. Select either track, then tap the destination to drive. The real inbound Powell–Hyde service uses Washington instead of Jackson. California cars change ends without turning.</p>
   <h3>Emergency stop</h3><p>Pressing <b>E</b> or dragging the red lever fully down drives a wedge into the slot and ends the run. A loose car can gather speed on a straight hill. Hitting the transition to a level intersection too fast can launch it off the rails. Hold both brakes to recover early.</p>
   <p>Reconstructed streets and estimated physics for play. The speed display and prompts are game aids.</p>
   <a href="https://www.cablecarmuseum.org/archive/Anat/Anat.html" target="_blank" rel="noreferrer">Cable Car Museum</a><details><summary>Field recording credits</summary>
@@ -999,6 +981,12 @@ function menu(type) {
         'route',
         'Street traffic · Union Square',
         'Follow a car up Powell, watch for a delivery rider and stop for the 38R at Geary.',
+      ) +
+      option(
+        'cutIn',
+        'route',
+        'Left turn · Hyde at Green',
+        'Brake for a driver cutting across the rails, then watch for traffic passing a Waymo.',
       ) +
       option(
         'waymo',
@@ -1145,6 +1133,9 @@ dialog.onclick = (e) => {
   } else if (a === 'traffic') {
     start(1)
     run.startStreetTraffic()
+  } else if (a === 'cutIn') {
+    start(1)
+    run.startCutIn()
   } else if (a === 'waymo') {
     start(1)
     run.entryMode = a
@@ -1229,11 +1220,37 @@ function leaveTable() {
   if (finished) menu('end')
   else game.draw(run, pull, 0, 0, 0)
 }
+function drawRim() {
+  const key = [innerWidth, innerHeight, turn.spinSign].join('|')
+  if (turn.rimKey === key) return
+  turn.rimKey = key
+  const points = game.deckRing()
+  const [ring, arrows] = document.querySelectorAll('#rimGuide path')
+  ring.setAttribute('d', 'M' + points.join('L') + 'Z')
+  const sign = turn.spinSign
+  const paths = []
+  for (let i = 8; i < points.length; i += 16) {
+    const [x, y] = points[i]
+    const [u, v] = points[i + (sign || (i % 32 === 8 ? 1 : -1))]
+    const angle = Math.atan2(v - y, u - x)
+    const endpoints = [angle - 0.65, angle + 0.65].map((a) => [
+      x - 12 * Math.cos(a),
+      y - 12 * Math.sin(a),
+    ])
+    paths.push('M' + endpoints[0] + 'L' + points[i] + 'L' + endpoints[1])
+  }
+  arrows.setAttribute('d', paths.join(''))
+  $('#turnStep').textContent = sign
+    ? sign > 0
+      ? 'Sweep clockwise'
+      : 'Sweep counterclockwise'
+    : 'Trace the gold rim'
+}
 function updateTable() {
   const { phase, angle, progress } = turn
   const [instruction, action] = {
     load: ['Push toward the table', 'Push on'],
-    spin: ['Push around the rim', 'Push to turn'],
+    spin: ['Trace the gold rim', ''],
     exit: ['Push away from the table', 'Push off'],
     done: [
       'Departure switch',
@@ -1243,7 +1260,9 @@ function updateTable() {
           : (turn.car.line.route.returnRoute ?? turn.car.line.route).from),
     ],
   }[phase]
-  $('#pushPad').hidden = phase === 'done'
+  $('#pushPad').hidden = phase === 'done' || phase === 'spin'
+  $('#turnPush').hidden = phase === 'spin'
+  $('#rimGuide').classList.toggle('active', phase === 'spin')
   if (turn.displayed !== phase) {
     clearStroke()
     if (phase === 'done') turn.readyAt = performance.now() + 350
@@ -1253,10 +1272,10 @@ function updateTable() {
       phase === 'done'
         ? 'Select a track, then tap the destination.'
         : {
-            load: 'Push the car forward ↗.',
-            spin: 'Sweep a hand around the wooden rim.',
-            exit: 'Push the car toward you ↙.',
-          }[phase] + ' Or slide the palm up repeatedly.'
+            load: 'Push the car forward ↗ or slide the palm up repeatedly.',
+            spin: 'Drag in a circle with your finger or mouse. Keep sweeping in the same direction.',
+            exit: 'Push the car toward you ↙ or slide the palm up repeatedly.',
+          }[phase]
     $('#turnStep').textContent = instruction
     $('#turnPush').textContent = action
   }
@@ -1336,8 +1355,7 @@ function beginStroke(e) {
     phase: turn?.phase,
     x: e.clientX,
     y: e.clientY,
-    point: rim ? game.deckPoint(e.clientX, e.clientY) : null,
-    rim,
+    rim: rim ? new RimStroke(game.deckPoint(e.clientX, e.clientY)) : null,
     travel: 0,
     applied: 0,
     path: 0,
@@ -1356,18 +1374,14 @@ function moveStroke(e) {
   s.path += Math.hypot(dx, dy)
   let delta
   if (s.rim) {
-    const next = game.deckPoint(s.x, s.y)
-    const sweep = rimSweep(s.point, next)
-    s.point = next
-    if (!turn.angle && !turn.effort) turn.spinSign = Math.sign(sweep) || 1
-    delta = clamp(sweep * turn.spinSign, -0.7, 0.7) * 1.75
+    turn.sweep(s.rim, game.deckPoint(s.x, s.y))
+    return
   } else if (s.side) {
     delta = -dy / Math.max(54, pad.clientHeight - 66)
   } else {
     delta = ((0.65 * dx - 0.76 * dy) * (s.phase === 'load' ? 1 : -1)) / Math.min(160, innerHeight * 0.25)
   }
-  // A continuous sweep can keep travelling around the rim.
-  s.travel = clamp(s.travel + delta, 0, s.rim ? Infinity : s.side ? 1 : 1.45)
+  s.travel = clamp(s.travel + delta, 0, s.side ? 1 : 1.45)
   if (s.side) pad.style.setProperty('--lift', -s.travel * (pad.clientHeight - 63) + 'px')
   if (s.travel < 0.08 && s.applied > 0.08) s.applied = 0
   if (s.travel <= Math.max(0.08, s.applied)) return
@@ -1473,6 +1487,7 @@ async function init() {
           innerHeight,
         ].join('|')
         if (previous !== frameKey) game.draw(turn.car, pull, 0, 0, 0, turn)
+        if (turn.phase === 'spin') drawRim()
         previous = frameKey
         sound.update(run, false, true, true)
         requestAnimationFrame(frame)
@@ -1490,15 +1505,11 @@ async function init() {
       while ((strike = sound.takeStrike())) {
         pull.strike(strike.force)
         if (pull.practice) markStrike(strike)
-        else tutorial?.strike()
         buttonFor('KeyB').animate([{ filter: 'brightness(2.6)' }, { filter: 'none' }], { duration: 180 })
       }
       const stamp = [
         lineIndex,
         tutorial?.stage,
-        tutorial?.strikes,
-        tutorial?.waiting(keys),
-        tutorial?.slipping,
         hoverLever,
         ...[...drags.values()].map((d) => d.key + '/' + d.moved),
         run.ride.lean,
@@ -1537,7 +1548,7 @@ async function init() {
         startTurn(false)
       } else if (!pull.practice && run.ended && (!run.slot || $('#passenger').hidden)) menu('end')
     }
-    sound.update(run, paused, tutorial?.waiting(keys), pull.practice)
+    sound.update(run, paused, !!tutorial, pull.practice)
     requestAnimationFrame(frame)
   }
   frame(last)

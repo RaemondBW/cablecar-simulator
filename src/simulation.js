@@ -49,6 +49,23 @@ export class Run {
     this.fault = null
     this.schedule = new Schedule(this, ROPE, previous)
   }
+  startCutIn() {
+    this.entryMode = 'cutIn'
+    this.index = this.stops.findIndex((b) => b.cross === 'Green')
+    this.s = this.next.d - 69
+    this.resetSchedule()
+    const lane = this.street.active
+    const driver = lane.cars.findLast((c) => c.s > this.s)
+    const plan = lane.leftTurn(this.next)
+    lane.encounters = lane.encounters.filter((c) => c.s > this.next.d)
+    Object.assign(driver, {
+      s: this.s - 10,
+      speed: plan.speed,
+      cruise: plan.speed,
+      prefersTrack: false,
+      plan,
+    })
+  }
   startStreetTraffic() {
     this.entryMode = 'traffic'
     this.index = this.stops.findIndex((b) => b.cross === 'Geary')
@@ -364,7 +381,8 @@ export class Run {
       return
     }
     // Hold the practice lineup until the player touches a control.
-    const trafficStep = this.entryMode === 'traffic' && !this.started ? 0 : dt
+    const trafficStep =
+      (this.entryMode === 'traffic' || this.entryMode === 'cutIn') && !this.started ? 0 : dt
     const rail = this.line.track.offset(this.s, this.branch)
     for (const crossing of this.traffic) {
       if (crossing.update(trafficStep, this.s, rail)) {

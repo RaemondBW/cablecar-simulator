@@ -1,5 +1,5 @@
-import { Turntable } from '../src/turntable.js'
-import { FirstDrive } from '../src/tutorial.js'
+import { Turntable, RimStroke } from '../src/turntable.js'
+import { LeverGuide } from '../src/tutorial.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { routes, buildLine } from '../src/lines.js'
@@ -137,7 +137,13 @@ test('missed stops and accurate service score differently', () => {
 
 for (const [index, route] of routes.entries())
   for (const direction of index < 3 ? [1, -1] : [1])
-    test('serve every stop on ' + route.name + ' · ' + route.run + ' · ' + direction, () => {
+    test('serve every stop on ' + route.name + ' · ' + route.run + ' · ' + direction, (t) => {
+      // Keep each route's traffic reproducible when debugging a failed trip.
+      let seed = 173 + index * 2 + direction
+      t.mock.method(Math, 'random', () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+        return seed / 2 ** 32
+      })
       const outward = new Run(buildLine(route))
       const r = direction === 1 ? outward : outward.returnTrip()
       // Drive through the same fixed steps as the game, with key inputs only.
@@ -145,9 +151,16 @@ for (const [index, route] of routes.entries())
         const k = controls(),
           d = r.remaining
         if (!r.boarding) {
+          const waymo = r.street.ahead(r)
+          if (waymo && !waymo.called) r.bell()
           const lead = r.street.lead
-          if (lead && lead.distance < 14 && lead.car.speed < 4.4) {
+          if ((lead && lead.distance < 14 && lead.car.speed < 4.4) || (waymo && waymo.distance < 20)) {
             r.update(dt, { ...k, KeyD: 1, KeyS: 1, Space: 1 })
+            continue
+          }
+          // Extra uphill starts in traffic can heat the grip. Cool at rest.
+          if (r.v === 0 && !r.grip && r.grade > 0.12 && r.equipment.heat > 0.28) {
+            r.update(dt, { ...k, KeyD: 1, Space: 1 })
             continue
           }
           const signal = r.signal
@@ -162,8 +175,6 @@ for (const [index, route] of routes.entries())
           }
           if (!r.dropped && r.toMarker < 2) r.drop()
           if (r.pickupReady) r.crewAssist()
-          const waymo = r.street.ahead(r)
-          if (waymo && !waymo.called) r.bell()
           if (d < 32 && !r.rang) r.bell()
           if (r.dropped && r.toPickup <= 5) {
             k.KeyD = 1
@@ -210,44 +221,39 @@ test('drag values control each lever only as long as held', () => {
   assert.equal(r.track, 0)
 })
 for (const mouse of [false, true])
-  test('first drive with pauses using ' + (mouse ? 'drags' : 'keys'), () => {
-    const game = car(),
-      lesson = new FirstDrive()
-    const advance = (input = {}, seconds = 1) => {
-      for (let i = 0; i < seconds / dt; i++) lesson.update(dt, game, { ...controls(), ...input })
-    }
-    const grip = mouse ? { grip: 1 } : { KeyW: 1 }
-    const track = mouse ? { track: 1 } : { KeyD: 1 }
-    advance(grip)
-    assert.equal(game.grip, 0)
-    lesson.strike()
-    assert.equal(lesson.stage, 'bell')
-    lesson.strike()
-    assert.equal(lesson.stage, 'pull')
-    advance(grip, 4)
-    assert.equal(lesson.stage, 'ride')
-    const before = game.s
-    advance({}, 3)
-    assert.equal(game.s, before)
-    assert.equal(game.grip, 0)
-    advance(grip, 15)
-    assert.equal(lesson.stage, 'warn')
-    advance({}, 2)
-    game.bell()
-    lesson.strike()
-    advance(grip, 15)
-    assert.equal(lesson.stage, 'release')
-    advance({}, 2)
-    assert.equal(lesson.stage, 'track')
-    advance(track, 3)
-    assert.equal(lesson.stage, 'foot')
-    advance({}, 2)
-    advance({ Space: 1 }, 10)
-    assert.ok(lesson.complete)
-    assert.equal(game.served, 1)
-    assert.equal(game.misses, 0)
-    assert.equal(game.v, 0)
-  })
+  test(
+    'lever guide stays parked and advances only on request with ' + (mouse ? 'drags' : 'keys'),
+    () => {
+      const game = car(),
+        guide = new LeverGuide()
+      const start = game.s
+      const tryLever = (input) => {
+        for (let i = 0; i < 240; i++) guide.update(dt, game, { ...controls(), ...input })
+      }
+      const grip = mouse ? { grip: 0.4 } : { KeyW: 0.4 }
+      const track = mouse ? { track: 0.65 } : { KeyD: 0.65 }
+      tryLever({ ...grip, ...track })
+      assert.equal(guide.stage, 'grip')
+      assert.equal(game.grip, 0.4)
+      assert.equal(game.track, 0)
+      tryLever({})
+      assert.equal(game.grip, 0)
+      guide.index++
+      tryLever({ ...grip, ...track })
+      assert.equal(guide.stage, 'track')
+      assert.equal(game.track, 0.65)
+      assert.equal(game.grip, 0)
+      guide.index++
+      tryLever({ KeyE: 1 })
+      assert.equal(guide.stage, 'slot')
+      assert.ok(guide.last && !game.slot)
+      assert.equal(game.s, start)
+      assert.equal(game.v, 0)
+      assert.equal(game.served, 0)
+      assert.equal(game.street.clock, 0)
+      assert.equal(game.schedule.elapsed, 0)
+    },
+  )
 
 test('an early two-brake recovery can save a runaway above 17 mph', () => {
   const r = car()
@@ -340,30 +346,15 @@ test('passengers react to actual braking and the penalty applies to that stop', 
   assert.equal(stopped.ride.count, 0)
 })
 
-test('a short grip pull and half brake can complete the tutorial smoothly', () => {
-  const r = car(),
-    lesson = new FirstDrive()
-  lesson.strike()
-  lesson.strike()
-  const drive = (input, seconds) => {
-    for (let i = 0; i < 120 * seconds; i++) lesson.update(dt, r, { ...controls(), ...input })
+test('the lever guide can be read without moving the controls', () => {
+  const guide = new LeverGuide()
+  assert.equal(guide.count, 3)
+  for (const [i, key] of ['KeyW', 'KeyD', 'KeyE'].entries()) {
+    guide.index = i
+    assert.equal(guide.lesson.key, key)
+    assert.ok(guide.lesson.text.length > 0)
+    assert.equal(guide.last, i === 2)
   }
-  drive({ grip: 0.25 }, 4)
-  assert.equal(lesson.stage, 'ride')
-  assert.ok(r.speed <= 9.5 && lesson.slipping)
-  drive({ grip: 0.7 }, 20)
-  assert.equal(lesson.stage, 'warn')
-  lesson.strike()
-  drive({ grip: 0.7 }, 12)
-  drive({}, 1)
-  assert.equal(lesson.stage, 'track')
-  drive({ track: 0.5 }, 2)
-  assert.equal(lesson.stage, 'foot')
-  assert.ok(r.speed < 9)
-  drive({ Space: 1 }, 10)
-  assert.ok(lesson.complete)
-  assert.equal(r.served, 1)
-  assert.equal(r.ride.count, 0)
 })
 
 test('yanking to three quarters is rougher than building the same pressure gradually', () => {
@@ -522,7 +513,7 @@ test('backwards flight follows the direction of travel and faster approaches jum
   assert.ok(distances[1] > distances[0])
 })
 
-test('the short tutorial returns via Union Square and both ends have working turntables', () => {
+test('the short route returns via Union Square and both ends have working turntables', () => {
   const short = car(0)
   short.s = short.line.end - 2
   short.ended = 'Terminus reached'
@@ -550,7 +541,10 @@ test('the short tutorial returns via Union Square and both ends have working tur
   assert.equal(table.entry, 14)
   assert.equal(table.branch, -1)
   for (let i = 0; i < 70 && table.phase !== 'done'; i++) {
-    table.press()
+    if (table.phase === 'spin') {
+      const stroke = new RimStroke()
+      for (let a = 0; a < 1.6; a += 0.25) table.sweep(stroke, { x: 5 * Math.cos(a), z: 5 * Math.sin(a) })
+    } else table.press()
     table.release()
     table.update(0.5)
   }

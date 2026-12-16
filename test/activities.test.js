@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { BellPull } from '../src/bell.js'
-import { Turntable, rimSweep } from '../src/turntable.js'
+import { Turntable, rimSweep, RimStroke } from '../src/turntable.js'
 
 test('rope can be held between accents with no repeats or release strikes', () => {
   const rope = new BellPull()
@@ -33,6 +33,36 @@ test('no extra hits from canceled gestures, small pulls or tapping during reboun
   assert.equal(rope.move(3, 0, 0, 185), undefined)
   assert.ok(rope.release(3, 185))
 })
+function sweep(t, sign = 1) {
+  const stroke = new RimStroke()
+  for (let i = 0; i <= 12; i++) {
+    const a = (sign * i * Math.PI) / 24
+    t.sweep(stroke, { x: 5 * Math.cos(a), z: 5 * Math.sin(a) })
+  }
+}
+test('only curved strokes along the rim can rotate the table', () => {
+  for (const sign of [-1, 1]) {
+    const t = new Turntable()
+    t.advance('spin')
+    t.press()
+    t.shove(10)
+    for (const z of [1, 3, 4.5]) {
+      const stroke = new RimStroke()
+      for (let x = -6; x < 6; x += 0.1) t.sweep(stroke, { x, z })
+    }
+    t.update(1)
+    assert.equal(t.angle, 0)
+    assert.equal(t.spinSign, 0)
+    sweep(t, sign)
+    t.update(3)
+    assert.equal(t.spinSign, sign)
+    const angle = t.angle
+    assert.ok(angle > 0 && angle < 90)
+    sweep(t, -sign)
+    t.update(2)
+    assert.equal(t.angle, angle)
+  }
+})
 test('turntable takes separate pushes, coasts, brakes and locks onto return track', () => {
   const t = new Turntable()
   const hold = (seconds) => {
@@ -48,7 +78,8 @@ test('turntable takes separate pushes, coasts, brakes and locks onto return trac
   t.release()
   const pushUntil = (phase) => {
     for (let i = 0; i < 30 && t.phase !== phase; i++) {
-      t.press()
+      if (t.phase === 'spin') sweep(t)
+      else t.press()
       t.release()
       hold(0.5)
     }
@@ -56,7 +87,7 @@ test('turntable takes separate pushes, coasts, brakes and locks onto return trac
   }
   pushUntil('spin')
   assert.equal(t.angle, 0)
-  t.shove(1.3)
+  sweep(t)
   hold(0.3)
   const before = t.angle
   hold(0.1)

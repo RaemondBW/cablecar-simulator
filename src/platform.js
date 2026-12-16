@@ -382,7 +382,8 @@ export function platform(root, clickable, fittings) {
       aisle.scale.x = Math.min(1, aspect * 0.96)
     },
     handle(key, camera) {
-      const { height, lever } = key === 'KeyW' ? grip : track
+      const { height, lever } =
+        key === 'KeyE' ? { height: 0.8, lever: slot } : key === 'KeyW' ? grip : track
       const pos = new T.Vector3(0, height + 0.026, 0.03).applyMatrix4(lever.matrixWorld).project(camera)
       return [((pos.x + 1) * innerWidth) / 2, ((1 - pos.y) * innerHeight) / 2]
     },
