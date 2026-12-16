@@ -4,7 +4,7 @@ Drive a cable car from the grip person’s position. Look down by dragging the s
 
 ## Play
 
-[Play San Francisco Cable Car Simulator on GitHub Pages](https://raemondbw.github.io/sf-cable-car/)
+[Play San Francisco Cable Car Simulator on GitHub Pages](https://raemond.com/sf-cable-car/)
 
 Open **dist/Cable Car Simulator.html** in a WebGL 2 browser. This single file includes all textures and sounds and can run offline. Sound starts on a tap, click or keystroke. On mobile, tap the speaker if it is crossed out. After an interruption, a new tap resumes audio where the browser permits. On browsers with Audio Session support, playback mode may pause other media.
 
