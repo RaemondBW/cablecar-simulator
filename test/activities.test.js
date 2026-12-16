@@ -1,0 +1,100 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { BellPull } from '../src/bell.js'
+import { Turntable, rimSweep } from '../src/turntable.js'
+
+test('rope can be held between accents with no repeats or release strikes', () => {
+  const rope = new BellPull()
+  rope.grab(1, 0, 0, 0, 60)
+  const soft = rope.move(1, 0, 35, 300)
+  assert.ok(soft > 0)
+  assert.equal(rope.move(1, 0, 75, 340), undefined)
+  rope.update(0.5)
+  assert.equal(rope.travel, 1)
+  assert.equal(rope.move(1, 0, 52, 380), undefined)
+  assert.equal(rope.move(1, 0, 86, 415), undefined)
+  rope.move(1, 0, 12, 452)
+  const accent = rope.move(1, 12, 54, 492)
+  assert.ok(accent > soft)
+  assert.equal(rope.release(1, 497), undefined)
+  rope.update(3)
+  assert.equal(rope.travel, 0)
+  assert.equal(rope.sway, 0)
+})
+test('no extra hits from canceled gestures, small pulls or tapping during rebound', () => {
+  const rope = new BellPull()
+  rope.grab(1, 0, 0, 0, 60)
+  assert.equal(rope.release(1, 45, true), undefined)
+  rope.grab(2, 0, 0, 50, 60)
+  assert.equal(rope.move(2, 0, 11, 70), undefined)
+  assert.equal(rope.release(2, 105), undefined)
+  rope.strike(1)
+  rope.grab(3, 0, 0, 150, 60)
+  assert.equal(rope.move(3, 0, 0, 185), undefined)
+  assert.ok(rope.release(3, 185))
+})
+test('turntable takes separate pushes, coasts, brakes and locks onto return track', () => {
+  const t = new Turntable()
+  const hold = (seconds) => {
+    for (let i = 0; i < 120 * seconds; i++) t.update(1 / 120)
+  }
+  hold(3)
+  assert.equal(t.position, 0)
+  t.press()
+  hold(4)
+  assert.equal(t.phase, 'load')
+  assert.ok(t.position > 0 && t.position < 0.2)
+  assert.equal(t.speed, 0)
+  t.release()
+  const pushUntil = (phase) => {
+    for (let i = 0; i < 30 && t.phase !== phase; i++) {
+      t.press()
+      t.release()
+      hold(0.5)
+    }
+    assert.equal(t.phase, phase)
+  }
+  pushUntil('spin')
+  assert.equal(t.angle, 0)
+  t.shove(1.3)
+  hold(0.3)
+  const before = t.angle
+  hold(0.1)
+  assert.ok(t.angle > before)
+  t.press(true)
+  hold(1)
+  assert.equal(t.speed, 0)
+  t.release()
+  pushUntil('exit')
+  assert.equal(t.angle, 180)
+  assert.equal(t.position, 1)
+  assert.equal(t.branch, -1)
+  t.selectBranch(1)
+  assert.equal(t.branch, -1)
+  pushUntil('done')
+  t.selectBranch(1)
+  assert.equal(t.branch, 1)
+  t.selectBranch(-1)
+  assert.equal(t.branch, -1)
+  assert.equal(t.position, 0)
+  assert.equal(t.offset * Math.cos(Math.PI), 11)
+})
+
+test('a rim push uses the tangent and allows either rotation from rest', () => {
+  const front = { x: 0, z: 5 }
+  assert.equal(rimSweep(front, { x: 0, z: 3 }), 0)
+  assert.equal(rimSweep(front, { x: -5, z: 0 }), Math.PI / 2)
+  assert.equal(rimSweep(front, { x: 5, z: 0 }), -Math.PI / 2)
+  assert.equal(rimSweep(front, { x: 0, z: 0 }), 0)
+  const half = new Turntable(),
+    full = new Turntable()
+  half.shove(0.5)
+  full.shove(1)
+  assert.equal(full.speed, 0)
+  full.update(0.05)
+  assert.ok(full.position > 0)
+  full.update(1.95)
+  half.update(2)
+  assert.ok(full.position > half.position && half.position > 0)
+  assert.equal(full.speed, 0)
+})

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#191814" />
+    <title>San Francisco Cable Car Simulator</title>
+    <link rel="icon" href="/tram.svg" />
+  </head>
+  <body>
+    <canvas id="view" aria-label="First-person cable car view. Drag to look around."></canvas>
+    <div id="shade"></div>
+    <header>
+      <button id="route" class="glass" aria-label="Choose a route">
+        <img src="/tram.svg" alt="" /><span
+          ><strong id="lineName"></strong><small id="direction"></small></span
+        ><i data-lucide="chevron-down"></i>
+      </button>
+      <section id="dashboard" class="glass" aria-label="Route and car instruments">
+        <div id="next">
+          <i data-lucide="map-pin"></i><span><small>NEXT STOP</small><strong id="stop"></strong></span
+          ><b id="distance"></b>
+          <button id="schedule" aria-label="View schedule" hidden>
+            <span><small id="pace"></small><span id="times"></span></span
+            ><i data-lucide="chevron-down"></i>
+          </button>
+          <div id="progress"></div>
+        </div>
+        <div id="gauges">
+          <div id="speed">
+            <div><span id="mph">0.0</span> <b>MPH</b></div>
+            <div class="scale"><span></span></div>
+            <small><i data-lucide="move-down-right"></i><span id="grade"></span></small>
+          </div>
+          <div id="meters">
+            <button
+              id="inspect"
+              aria-label="Grip and cable inspection"
+              title="Inspect grip and cable (G)"
+            >
+              <span>GRIP <b id="grip"></b></span>
+              <span class="bar"><span></span></span>
+            </button>
+            <div>
+              <label>TRACK BRAKE <b id="brake"></b></label>
+              <div class="bar"><span></span></div>
+            </div>
+          </div>
+        </div>
+        <div id="notices">
+          <div id="roadCue" class="glass" hidden></div>
+          <button id="cableCue" hidden></button>
+          <div id="toast" role="status"></div>
+        </div>
+      </section>
+      <button class="glass" id="return">← Back to car</button>
+      <nav>
+        <button class="glass" id="practice" aria-label="Bell practice" title="Bell practice">
+          <i data-lucide="bell-ring"></i>
+        </button>
+        <button class="glass" id="sound" aria-label="Mute sound" title="Sound (M)">
+          <i data-lucide="volume-2"></i></button
+        ><button class="glass" id="help" aria-label="Operating guide" title="Operating guide (H)">
+          <i data-lucide="book-open"></i></button
+        ><button class="glass" id="pause" aria-label="Pause" title="Pause (Esc)">
+          <i data-lucide="pause"></i>
+        </button>
+      </nav>
+    </header>
+    <aside id="passenger" class="glass" role="status" hidden><small></small><span></span></aside>
+    <section id="lesson" class="glass" aria-label="Driving tutorial" hidden></section>
+    <div id="handleHint" hidden></div>
+    <section id="bellStand" class="glass">
+      <h2>Bell practice</h2>
+      <p>Grab the rope. Snap down, lift and repeat. Pull faster for a louder strike.</p>
+      <div id="rhythm"></div>
+      <div><b id="count">0 strikes</b><span id="beat">Ready</span></div>
+    </section>
+    <button id="pushPad" class="glass" aria-label="Swipe up or tap to push" hidden>
+      <i aria-hidden="true" class="pushArrow">↑</i
+      ><span aria-hidden="true"><i data-lucide="hand"></i></span><strong>Push</strong>
+    </button>
+    <div id="pushHand" aria-hidden="true" hidden><i data-lucide="hand"></i></div>
+    <section id="turntable">
+      <div class="glass tableHead"><small id="tableLocation"></small><strong>Turntable</strong></div>
+      <button id="leaveTable" class="glass">Exit</button>
+      <div id="tableControls" class="glass">
+        <div><strong id="turnStep"></strong><b id="turnReadout"></b></div>
+        <div class="bar"><span id="turnFill"></span></div>
+        <div id="points" aria-label="Departure switch">
+          <button data-branch="1">↖ Left · Arrival</button>
+          <button data-branch="-1">Right · Return ↗</button>
+        </div>
+        <div class="actions"><button id="turnPush"></button><button id="turnBrake">Brake</button></div>
+        <small>Swipe up or tap Push repeatedly.</small>
+      </div>
+    </section>
+    <footer>
+      <section id="center">
+        <div id="tip" class="glass"></div>
+        <div id="keys"></div>
+      </section>
+    </footer>
+    <div id="load"><img src="/tram.svg" alt="" />Preparing the car…</div>
+    <dialog id="dialog"></dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

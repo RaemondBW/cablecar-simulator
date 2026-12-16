@@ -1,0 +1,248 @@
+import { chromium, webkit } from 'playwright'
+import { pathToFileURL } from 'node:url'
+import assert from 'node:assert/strict'
+const wk = process.argv.includes('--webkit')
+const browser = await (wk ? webkit : chromium).launch(
+  wk ? {} : { channel: 'chrome', headless: true, args: ['--enable-unsafe-swiftshader'] },
+)
+try {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  })
+  page.setDefaultTimeout(18000)
+  page.on('console', (m) => {
+    if (m.type() === 'error') console.log('console', m.text().slice(0, 220))
+  })
+  page.on('pageerror', (m) => console.log('error', m))
+  await page.addInitScript(() => {
+    window.strikes = 0
+    window.peak = 0
+    const play = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (Math.abs(this.buffer?.duration - 1.48) < 0.008) window.strikes++
+      return play.apply(this, args)
+    }
+    const connect = AudioNode.prototype.connect
+    AudioNode.prototype.connect = function (out, ...args) {
+      if (out === this.context.destination && this instanceof DynamicsCompressorNode) {
+        const analyser = this.context.createAnalyser()
+        connect.call(this, analyser)
+        window.context = this.context
+        const wave = new Float32Array(2048)
+        setInterval(() => {
+          analyser.getFloatTimeDomainData(wave)
+          window.peak = Math.max(window.peak, ...wave)
+        }, 25)
+      }
+      return connect.call(this, out, ...args)
+    }
+  })
+  await page.goto(pathToFileURL('dist/Cable Car Simulator.html').href)
+  await page.waitForSelector('#load', { state: 'detached' })
+  await page.tap('#sound')
+  await page.waitForSelector('#sound[aria-label="Mute sound"]')
+  await page.tap('#practice')
+  await page.waitForTimeout(550)
+  await page.evaluate(() => {
+    window.peak = 0
+  })
+  await page.touchscreen.tap(136, 588)
+  await page.waitForTimeout(700)
+  console.log(
+    await page.evaluate(() => [
+      window.strikes,
+      window.context?.state,
+      window.peak,
+      document.querySelector('#count').textContent,
+    ]),
+  )
+  assert.ok(await page.evaluate(() => window.peak > 0.01))
+  await page.evaluate(() => window.context.suspend())
+  await page.waitForSelector('#sound[aria-label="Enable sound"]')
+  await page.touchscreen.tap(136, 588)
+  await page.waitForFunction(() => window.strikes === 2 && window.context.state === 'running')
+  await page.mouse.move(136, 593)
+  await page.mouse.down()
+  for (const y of [667, 592, 664, 594, 662]) await page.mouse.move(136, y, { steps: 2 })
+  await page.mouse.up()
+  await page.waitForFunction(() => window.strikes === 5)
+  await page.waitForTimeout(380)
+  assert.equal(await page.textContent('#count'), '5 strikes')
+  await page.tap('#return')
+  await page.waitForSelector('#lesson[data-stage=bell]')
+  await page.touchscreen.tap(323, 322)
+  await page.touchscreen.tap(323, 322)
+  await page.waitForSelector('#lesson[data-stage=pull]')
+  assert.equal(await page.locator('#keys button:visible').count(), 1)
+  assert.ok(await page.locator('#schedule').isHidden())
+  const gripHint = await page.locator('#handleHint').boundingBox()
+  const handX = gripHint.x + gripHint.width / 2,
+    handY = gripHint.y + gripHint.height + 48
+  await page.mouse.move(handX, handY)
+  await page.mouse.down()
+  await page.mouse.move(handX, handY + 54, { steps: 4 })
+  await page.waitForFunction(() => parseInt(document.querySelector('#grip').textContent) >= 40)
+  await page.mouse.up()
+  await page.tap('#skip')
+  await page.tap('#schedule')
+  assert.equal(await page.textContent('dialog h2'), 'Run schedule')
+  assert.equal(await page.locator('.timetable tbody tr').count(), 4)
+  assert.equal(await page.locator('.timetable .current td').first().textContent(), 'Chestnut St')
+  await page.tap('dialog .primary')
+  for (const [width, height] of [
+    [844, 390],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height })
+    assert.equal(await page.locator('#keys button:visible').count(), 1)
+    assert.equal(await page.locator('#keys button:visible').getAttribute('data-key'), 'Space')
+    const dash = await page.locator('#dashboard').boundingBox()
+    const next = await page.locator('#next').boundingBox()
+    assert.ok(dash.y + dash.height < height * 0.35)
+    for (const id of ['#speed', '#meters', '#grade', '#brake', '#grip']) {
+      const gauge = await page.locator(id).boundingBox()
+      assert.ok(
+        gauge.y >= next.y + next.height - 1 && gauge.y + gauge.height <= dash.y + dash.height,
+        id,
+      )
+      assert.ok(gauge.x >= dash.x && gauge.x + gauge.width <= dash.x + dash.width, id)
+    }
+    const bounds = await page.locator('#keys button:visible').boundingBox()
+    assert.ok(bounds.y > height * 0.7)
+    assert.ok(
+      bounds.x > width * 0.62 && bounds.x + bounds.width <= width && bounds.y + bounds.height <= height,
+    )
+  }
+  const brake = page.locator('[data-key=Space]')
+  const box = await brake.boundingBox()
+  console.log(box)
+  assert.ok(box.width >= 96 && box.height >= 58 && box.x + box.width <= 390)
+  await page.mouse.move(box.x + 14, box.y + 20)
+  await page.mouse.down()
+  assert.ok(await brake.evaluate((e) => e.classList.contains('on')))
+  await page.mouse.move(212, 460)
+  await page.mouse.up()
+  await page.waitForFunction(() => !document.querySelector('[data-key=Space]').classList.contains('on'))
+  if (!wk) {
+    const session = await page.context().newCDPSession(page)
+    const touch = (type, touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints })
+    const pedal = { id: 1, x: box.x + 32, y: box.y + 20 }
+    const rope = { id: 2, x: 323, y: 322 }
+    const count = await page.evaluate(() => window.strikes)
+    await touch('touchStart', [pedal])
+    await touch('touchStart', [pedal, rope])
+    await touch('touchMove', [pedal, { ...rope, y: 385 }])
+    await page.waitForFunction((n) => window.strikes > n, count)
+    assert.ok(await brake.evaluate((e) => e.classList.contains('on')))
+    await touch('touchEnd', [])
+    await page.waitForFunction(
+      () => !document.querySelector('[data-key=Space]').classList.contains('on'),
+    )
+  }
+  console.log('mobile audio, restart, hand bell rolls, lesson, brake OK')
+  await page.tap('#route')
+  await page.tap('[data-action=waymo]')
+  const cue = page.locator('#roadCue')
+  await page.getByText('Waymo · Ring bell').waitFor()
+  await page.touchscreen.tap(323, 322)
+  await page.getByText('Waymo · Wait').waitFor()
+  await page.getByText('Waymo clearing').waitFor()
+  await cue.waitFor({ state: 'hidden' })
+  console.log('Mobile bell clears the Waymo at Ellis')
+  await page.tap('#route')
+  await page.tap('[data-action=bends]')
+  const swipePad = async () => {
+    const pad = page.locator('#pushPad')
+    await pad.waitFor({ state: 'visible' })
+    const bounds = await pad.boundingBox()
+    const x = bounds.x + 36,
+      y = bounds.y + bounds.height - 28
+    if (!wk) {
+      const session = await page.context().newCDPSession(page)
+      for (const [type, dy] of [
+        ['touchStart', 0],
+        ['touchMove', 45],
+        ['touchEnd', 80],
+      ])
+        await session.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: type === 'touchEnd' ? [] : [{ id: 1, x, y: y - dy }],
+        })
+      await session.detach()
+    } else {
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x, y - 65, { steps: 4 })
+      await page.mouse.up()
+    }
+  }
+  await swipePad()
+  await page.waitForFunction(() => parseFloat(document.querySelector('#mph').textContent) > 1)
+  assert.equal(await page.textContent('#grip'), 'Cable out')
+  await page.waitForFunction(() => !document.querySelector('#times').textContent.startsWith('0:00'))
+  await page.tap('#schedule')
+  const frozen = await page.textContent('#times')
+  await page.waitForTimeout(1100)
+  assert.equal(await page.textContent('#times'), frozen)
+  assert.equal(await page.locator('.timetable .current td').first().textContent(), 'Jackson St')
+  await page.tap('dialog .primary')
+  await page.tap('#route')
+  const market = process.argv.includes('--market')
+  const departure = market ? 1 : -1
+  await page.tap(market ? '[data-action=marketTable]' : '[data-action=table]')
+  assert.equal(await page.textContent('#tableLocation'), market ? 'Powell & Market' : 'Hyde & Beach')
+  await page.waitForSelector('#tableControls[data-phase=load]')
+  const phase = () => page.locator('#tableControls').getAttribute('data-phase')
+  await swipePad()
+  await page.waitForFunction(() => parseInt(document.querySelector('#turnReadout').textContent) > 0)
+  for (const expected of ['load', 'spin', 'exit']) {
+    assert.equal(await phase(), expected)
+    if (expected === 'spin') {
+      // Push tangentially on the near rim. Motion starts during contact.
+      await page.mouse.move(152, 481)
+      await page.mouse.down()
+      await page.mouse.move(250, 481, { steps: 7 })
+      await page.waitForFunction(() => parseInt(document.querySelector('#turnReadout').textContent) > 0)
+      await page.mouse.up()
+    }
+    for (let count = 0; count < 50 && (await phase()) === expected; count++) {
+      await page.tap('#turnPush')
+      await page.waitForTimeout(420)
+    }
+  }
+  assert.equal(await phase(), 'done')
+  const selected = () => page.locator('#points [aria-pressed=true]').getAttribute('data-branch')
+  assert.equal(await selected(), String(departure))
+  await page.tap('#points [data-branch="' + -departure + '"]')
+  assert.equal(await selected(), String(-departure))
+  await page.tap('#points [data-branch="' + departure + '"]')
+  assert.equal(await selected(), String(departure))
+  await page.waitForTimeout(450)
+  await page.tap('#turnPush')
+  await page.waitForSelector('#turntable', { state: 'hidden' })
+  await page.waitForFunction(
+    (stop) => document.querySelector('#stop').textContent === stop,
+    market ? 'O’Farrell St' : 'North Point St',
+  )
+  assert.equal(
+    await page.textContent('#direction'),
+    market ? 'To Fisherman’s Wharf' : 'To Powell & Market',
+  )
+  await page.keyboard.down('w')
+  await page.waitForFunction(() => parseFloat(document.querySelector('#mph').textContent) > 1)
+  await page.keyboard.up('w')
+  await page.tap('#route')
+  await page.tap('[data-action=downtown]')
+  await page.waitForFunction(() => document.querySelector('#stop').textContent === 'Geary St')
+  await page.tap('#schedule')
+  assert.deepEqual(await page.locator('.timetable tbody tr td:first-child').allTextContents(), [
+    'Geary St · Union Square',
+    'O’Farrell St',
+    'Market St',
+  ])
+  console.log('Push on, rotate, lock, push off, return and downtown schedule OK')
+} finally {
+  await browser.close()
+}
