@@ -1,4 +1,4 @@
-// Keep the Pages repository separate so publishing never transfers source history.
+// Update the original standalone mirror. The main site uses the Pages workflow.
 import { execFileSync } from 'node:child_process'
 import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

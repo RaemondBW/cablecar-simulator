@@ -4,7 +4,7 @@ Drive a cable car from the grip person’s position. Look down by dragging the s
 
 ## Play
 
-[Play San Francisco Cable Car Simulator on GitHub Pages](https://raemond.com/sf-cable-car/)
+[Play San Francisco Cable Car Simulator on GitHub Pages](https://raemond.com/cablecar-simulator/)
 
 Open **dist/Cable Car Simulator.html** in a WebGL 2 browser. This single file includes all textures and sounds and can run offline. Sound starts on a tap, click or keystroke. On mobile, tap the speaker if it is crossed out. After an interruption, a new tap resumes audio where the browser permits. On browsers with Audio Session support, playback mode may pause other media.
 
@@ -99,7 +99,9 @@ On touchscreens, drag the levers or hold the on-screen keys. The A, X, P and R p
 
 ## Publish to GitHub Pages
 
-Run `npm run publish:pages` with SSH write access to [the public Pages repository](https://github.com/RaemondBW/sf-cable-car). This runs the tests, builds the game and publishes only the standalone HTML as `index.html` and an empty `.nojekyll` file. The site uses the root of the Pages repository’s `main` branch. Source commits in this repository do not update the public game automatically.
+Pushing to `main` runs the [Pages workflow](.github/workflows/pages.yml). It installs the locked dependencies, runs the tests and builds the standalone game. GitHub Pages serves that file as `index.html`, with the audio, textures and licenses embedded. To redeploy the current `main`, use **Run workflow** in GitHub Actions or run `npm run publish:pages` with an authenticated GitHub CLI.
+
+The [original game link](https://raemond.com/sf-cable-car/) is a separate copy. To update it, run `npm run publish:mirror` with SSH write access to [the mirror repository](https://github.com/RaemondBW/sf-cable-car).
 
 ## Verification
 
