@@ -313,9 +313,9 @@ window.addEventListener('keydown', (e) => {
   if (turn) {
     if (e.code === 'Escape') leaveTable()
     else if (e.code === 'KeyM') mute()
-    else if (e.code === 'KeyP' || e.code === 'KeyD') {
-      if (turn.phase === 'done' && e.code === 'KeyP') driveBack()
-      else turn.press(e.code === 'KeyD')
+    else if (e.code === 'KeyP') {
+      if (turn.phase === 'done') driveBack()
+      else turn.shove(1)
     }
     return
   }
@@ -343,17 +343,12 @@ window.addEventListener('keydown', (e) => {
   press(e.code === 'KeyB' && e.shiftKey ? 'Double' : e.code, e.shiftKey)
 })
 window.addEventListener('keyup', (e) => {
-  if (turn && e.code === 'KeyP') turn.push = false
-  if (turn && e.code === 'KeyD') turn.brake = false
   if (e.key === 'Shift' && !e.shiftKey) for (const code in leverFor) if (keys[code]) keys[code] = 1
   release(e.code)
   if (e.code === 'KeyB') release('Double')
 })
 window.addEventListener('blur', () => {
-  if (turn) {
-    turn.release()
-    return
-  }
+  if (turn) return
   resetKeys()
   if (game && run.started && !paused && !pull.practice) menu('pause')
 })
@@ -958,7 +953,7 @@ function menu(type) {
   <h3>Let go and take rope</h3><p>An upright lever leaves the rope in the jaws. At a let-go, push the center lever fully forward, tap the drop prompt or press <b>X</b> before the marker. Missing it can force the rope out and damage both grip and cable.</p>
   <p>On Powell toward the Wharf, coast from California to Jackson. Toward Market, pick up just beyond California. Brake for each stop. If you stall with the cable out, release the brakes and swipe up on Push or tap <b>P</b>. At a pickup, stop fully, wait for boarding to finish and tap <b>Pick up</b> or press <b>R</b>. Then apply the grip gradually. Try this in <b>Let-go drill</b>.</p>
   <h3>Cross traffic and hills</h3><p>Watch the signal above the street. The colored cue counts down to a safe waiting point before the crosswalk. Brake for yellow or red and hold until green. Cars can hit your front or rear. Drivers may cut across the rails and stop to turn left. Wait until the rear of the car clears your track. The car or moped distance counts down to contact. Allow room to brake. Watch for delivery riders with red DoorDash bags leaving the curb. Wait for the whole Muni bus to clear on a red signal and cross only on green. Drivers may swing onto the rails to pass a double-parked Waymo. Watch for a white car with a rooftop sensor and flashing hazards. When “Waymo · Ring bell” appears, tap the hanging handle or press <b>B</b> once. Brake until the Waymo clears your track. In this game it stays put until you ring. Releasing the brakes on a climb lets you roll backward. Pull the track brake and hold the foot brake to catch the car, then build grip before letting go.</p>
-  <h3>Turn the car</h3><p>Drive down Hyde to the turntable at Hyde & Beach. Turn there, drive through Union Square to Powell & Market and turn again for the Wharf. To push on and off, slide the palm up, tap Push or press <b>P</b>. To rotate, drag along the gold rim with your finger or mouse. Trace a curve in either direction, then keep sweeping that way. Lift and repeat or draw continuous circles. Hold <b>D</b> to brake. The table locks at 180°. The single track splits at a switch. It defaults to the right-hand return track. Select either track, then tap the destination to drive. The real inbound Powell–Hyde service uses Washington instead of Jackson. California cars change ends without turning.</p>
+  <h3>Turn the car</h3><p>Drive down Hyde to the turntable at Hyde & Beach. Turn there, drive through Union Square to Powell & Market and turn again for the Wharf. To push on and off, slide the palm up, tap Push or press <b>P</b>. To rotate, drag along the gold rim with your finger or mouse. Trace a curve in either direction, then keep sweeping that way. Lift and repeat or draw continuous circles. The car stops automatically at the center of the table and at the switch. The table locks at 180°. The single track splits at a switch. It defaults to the right-hand return track. Select either track, then tap the destination to drive. The real inbound Powell–Hyde service uses Washington instead of Jackson. California cars change ends without turning.</p>
   <h3>Emergency stop</h3><p>Pressing <b>E</b> or dragging the red lever fully down drives a wedge into the slot and ends the run. A loose car can gather speed on a straight hill. Hitting the transition to a level intersection too fast can launch it off the rails. Hold both brakes to recover early.</p>
   <p>Reconstructed streets and estimated physics for play. The speed display and prompts are game aids.</p>
   <a href="https://www.cablecarmuseum.org/archive/Anat/Anat.html" target="_blank" rel="noreferrer">Cable Car Museum</a><details><summary>Field recording credits</summary>
@@ -1257,7 +1252,6 @@ function updateTable() {
     $('#tableControls').dataset.phase = phase
     pad.hidden = phase === 'done' || phase === 'spin'
     $('#rimGuide').classList.toggle('active', phase === 'spin')
-    turnBrake.hidden = phase === 'done'
     $('#turnDepart').hidden = phase !== 'done'
     if (phase === 'done') {
       turn.readyAt = performance.now() + 350
@@ -1289,7 +1283,6 @@ function updateTable() {
         ? Math.floor(angle) + '° / 180°'
         : Math.floor(progress * 100) + '%'
   $('#turnFill').style.width = progress * 100 + '%'
-  turnBrake.classList.toggle('on', turn.brake)
 }
 $('#points').onclick = (e) => {
   const b = e.target.closest('[data-branch]')
@@ -1299,22 +1292,6 @@ $('#points').onclick = (e) => {
 }
 $('#turnDepart').onclick = () => {
   if (turn?.phase === 'done') driveBack()
-}
-const turnBrake = $('#turnBrake')
-turnBrake.onpointerdown = (e) => {
-  if (!turn || e.button !== 0) return
-  e.preventDefault()
-  turnBrake.setPointerCapture(e.pointerId)
-  turn.press(true)
-  updateTable()
-}
-turnBrake.onlostpointercapture = () => {
-  if (turn) turn.brake = false
-}
-turnBrake.onclick = (e) => {
-  if (!turn || e.detail !== 0 || e.pointerType) return
-  turn.press(true)
-  turn.brake = false
 }
 // A hand can slide back to reset and push again without lifting.
 const pad = $('#pushPad')

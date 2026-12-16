@@ -9,8 +9,6 @@ export class Turntable {
   position = 0
   angle = 0
   speed = 0
-  push = false
-  brake = false
   entry = deckDistance
   branch = 1
   constructor(emit = () => {}, car) {
@@ -30,22 +28,8 @@ export class Turntable {
     if (this.phase === 'spin') return this.angle / 180
     return 1 - this.position
   }
-  release() {
-    this.push = this.brake = false
-  }
   effort = 0
   spinSign = 0
-  press(brake = false) {
-    if (this.phase === 'done') return
-    if (brake) {
-      this.brake = true
-      this.effort = 0
-      this.speed = Math.max(0, this.speed - 0.22)
-    } else if (this.phase !== 'spin' && !this.push && !this.brake) {
-      this.push = true
-      this.shove(1)
-    }
-  }
   // A stroke contributes force over time. Longer pushes build momentum.
   // Simply holding contact has no effect once the stroke is spent.
   shove(amount, start = true) {
@@ -53,7 +37,7 @@ export class Turntable {
     this.#apply(amount, start)
   }
   sweep(stroke, point) {
-    if (this.phase !== 'spin' || this.brake) return
+    if (this.phase !== 'spin') return
     const arc = stroke.move(point)
     if (!arc) return
     this.spinSign ||= Math.sign(arc)
@@ -62,7 +46,7 @@ export class Turntable {
     stroke.pushed = true
   }
   #apply(amount, start) {
-    if (this.brake || amount <= 0) return
+    if (amount <= 0) return
     if (start) this.emit('push')
     this.effort = Math.min(0.78, this.effort + 0.52 * amount)
   }
@@ -75,7 +59,7 @@ export class Turntable {
       const force = Math.min(this.effort, step * 2.35)
       this.effort -= force
       const before = this.speed
-      this.speed = clamp(before + force - step * (this.brake ? 3.8 : 0.52))
+      this.speed = clamp(before + force - step * 0.52)
       const travel = (before + this.speed) * 0.5 * step
       if (this.phase === 'spin') {
         this.angle = Math.min(180, this.angle + 32 * travel)
@@ -95,7 +79,6 @@ export class Turntable {
     this.emit('lock')
   }
   advance(phase) {
-    this.release()
     this.phase = phase
     if (phase === 'exit') this.branch = this.departure
     this.speed = this.effort = 0

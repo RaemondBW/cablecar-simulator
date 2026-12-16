@@ -44,7 +44,6 @@ test('only curved strokes along the rim can rotate the table', () => {
   for (const sign of [-1, 1]) {
     const t = new Turntable()
     t.advance('spin')
-    t.press()
     t.shove(10)
     for (const z of [1, 3, 4.5]) {
       const stroke = new RimStroke()
@@ -63,27 +62,27 @@ test('only curved strokes along the rim can rotate the table', () => {
     assert.equal(t.angle, angle)
   }
 })
-test('turntable takes separate pushes, coasts, brakes and locks onto return track', () => {
+test('turntable coasts between pushes and stops automatically at each stage', () => {
   const t = new Turntable()
   const hold = (seconds) => {
     for (let i = 0; i < 120 * seconds; i++) t.update(1 / 120)
   }
   hold(3)
   assert.equal(t.position, 0)
-  t.press()
+  t.shove(1)
   hold(4)
   assert.equal(t.phase, 'load')
   assert.ok(t.position > 0 && t.position < 0.2)
   assert.equal(t.speed, 0)
-  t.release()
   const pushUntil = (phase) => {
     for (let i = 0; i < 30 && t.phase !== phase; i++) {
       if (t.phase === 'spin') sweep(t)
-      else t.press()
-      t.release()
+      else t.shove(1)
       hold(0.5)
     }
     assert.equal(t.phase, phase)
+    assert.equal(t.speed, 0)
+    assert.equal(t.effort, 0)
   }
   pushUntil('spin')
   assert.equal(t.angle, 0)
@@ -92,10 +91,9 @@ test('turntable takes separate pushes, coasts, brakes and locks onto return trac
   const before = t.angle
   hold(0.1)
   assert.ok(t.angle > before)
-  t.press(true)
-  hold(1)
+  hold(3)
+  assert.ok(t.angle < 180)
   assert.equal(t.speed, 0)
-  t.release()
   pushUntil('exit')
   assert.equal(t.angle, 180)
   assert.equal(t.position, 1)

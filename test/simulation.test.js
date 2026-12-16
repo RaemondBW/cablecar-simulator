@@ -549,8 +549,7 @@ test('the short route returns via Union Square and both ends have working turnta
     if (table.phase === 'spin') {
       const stroke = new RimStroke()
       for (let a = 0; a < 1.6; a += 0.25) table.sweep(stroke, { x: 5 * Math.cos(a), z: 5 * Math.sin(a) })
-    } else table.press()
-    table.release()
+    } else table.shove(1)
     table.update(0.5)
   }
   assert.equal(table.phase, 'done')

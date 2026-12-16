@@ -221,9 +221,7 @@ try {
   await page.waitForFunction(() => parseInt(document.querySelector('#turnReadout').textContent) > 0)
   for (const expected of ['load', 'spin', 'exit']) {
     assert.equal(await phase(), expected)
-    assert.deepEqual(await page.locator('#tableControls .actions button:visible').allTextContents(), [
-      'Brake',
-    ])
+    assert.equal(await page.locator('#tableControls button:visible').count(), 0)
     if (expected === 'spin') {
       assert.ok(await page.locator('#pushPad').isHidden())
       const points = await page
@@ -285,7 +283,7 @@ try {
   assert.equal(await selected(), String(departure))
   await page.waitForTimeout(450)
   assert.ok(await page.locator('#pushPad').isHidden())
-  assert.ok(await page.locator('#turnBrake').isHidden())
+  assert.equal(await page.locator('#tableControls button:visible').count(), 3)
   await page.tap('#turnDepart')
   await page.waitForSelector('#turntable', { state: 'hidden' })
   await page.waitForFunction(
