@@ -66,7 +66,10 @@ try {
     window.strikes = 0
   })
   console.log('Touch sound check, replay, mute and re-enable OK')
-  await page.tap('#practice')
+  assert.equal(await page.locator('header #practice').count(), 0)
+  await page.tap('#help')
+  await page.tap('[data-action="bell"]')
+  await page.waitForSelector('.practice #bellStand')
   await page.waitForTimeout(550)
   await page.evaluate(() => {
     window.peak = 0

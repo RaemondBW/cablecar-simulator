@@ -1020,7 +1020,7 @@ function menu(type) {
       lessonOption() +
       `<p>Drive from the grip person’s position. Drag to look around or inspect the foot pedal. Drag a lever down and hold it, or hold its key. Let go to ease off.</p>
   <h3>Take the cable</h3><p>Hold <b>W</b> or pull the center lever down. Start with a short pull and increase pressure gradually. The parked brake eases off as you pull. A light squeeze transmits less force and can slip downhill. Hold enough pressure to match the cable at 9.5 mph. Slide the handle forward to ease off. On desktop, drag up on the W or D shortcut or hold Shift with either key for half travel. On mobile, drag the metal handles directly.</p>
-  <h3>Ring the gong</h3><p>Pull the hanging wooden handle on the right or press <b>B</b> near a stop for 25 extra points. Tap twice, press <b>Shift + B</b> or use <b>×2</b> for two strikes. Right-click to ring while holding the grip. For a roll, keep hold of the rope, lift, then snap down again. A faster pull sounds louder. Open Bell practice with the bell icon to see the mechanism. Only you sound the bell. Watch the screen for stop requests and departure clearance.</p>
+  <h3>Ring the gong</h3><p>Pull the hanging wooden handle on the right or press <b>B</b> near a stop for 25 extra points. Tap twice, press <b>Shift + B</b> or use <b>×2</b> for two strikes. Right-click to ring while holding the grip. For a roll, keep hold of the rope, lift, then snap down again. A faster pull sounds louder. Select <b>Bell practice</b> in this guide to see the mechanism. Only you sound the bell. Watch the screen for stop requests and departure clearance.</p>
   <h3>Keep to the schedule</h3><p>Tap the clock by the next stop for the whole timetable. It shows elapsed time and the next due time. The pace estimate compares your position with the plan. Arrive within ${tolerance} seconds of each target for ${punctualityBonus} extra points. The game allows time for boarding and traffic. Always brake for red lights.</p>
   <h3>Make a stop</h3><p>As the street levels out, release the grip. Pull the right lever down or hold <b>D</b> for track braking. Hold Foot brake or <b>Space</b> to finish smoothly. The pedal is gentler than the track brake. On steep descents, use both together. Try half travel first and ease off just before stopping. A sharp stop will throw you forward and cost ${comfortCost} points on that stop if a passenger complains. In regular driving you can overlap the controls. The cable runs freely between the jaws. When the distance turns green, stop within 16 feet of the crossing with the grip released. The crew secures the car during boarding.</p>
   <h3>Protect the cable</h3><p>Close the jaws gradually, then hold firmly at cable speed. If you exceed 9.5 mph, release the grip and use the brakes. Pulling back on a faster car scrapes the moving rope. This is called skinning. Holding a stopped car with the grip partly closed heats and wears the metal faces, called dies. Use the brakes to hold at stops. Approach turns and switch points at half cable speed.</p>
@@ -1506,7 +1506,6 @@ function markStrike({ force, when }) {
   if (strip.children.length === 16) strip.firstChild.remove()
   strip.append(bar)
 }
-$('#practice').onclick = () => bellPractice(true)
 function showOverlook(block) {
   if (block && (!run.parked || run.v)) return
   resetKeys()

@@ -1034,7 +1034,7 @@ summary {
 #bellStand,
 .control .thumb,
 :is(.practice, .overlook)
-  :is(#route, #dashboard, #pause, #practice, #help, #handleHint, #lesson, #toast, #passenger, footer) {
+  :is(#route, #dashboard, #pause, #help, #handleHint, #lesson, #toast, #passenger, footer) {
   display: none;
 }
 :is(.practice, .overlook) #return {
@@ -1239,7 +1239,7 @@ summary {
 }
 #turntable,
 .turning
-  :is(#dashboard, #route, #pause, #help, #practice, #toast, #passenger, #lesson, footer, #handleHint) {
+  :is(#dashboard, #route, #pause, #help, #toast, #passenger, #lesson, footer, #handleHint) {
   display: none;
 }
 #rimGuide {
