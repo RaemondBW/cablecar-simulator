@@ -101,7 +101,6 @@ export function crowd(p, mats, x, z, i, yaw) {
   for (let n = 0; n < colors.count; n++) colors.setXYZ(n, tint.r, tint.g, tint.b)
   pair.rotation.y = yaw * 0.56
   if (i % 3 === 0) pair.scale.x = -1
-  plane(p, mats.shade, x, 0.042, z, 1.63, 0.66).rotation.x = -Math.PI / 2
 }
 
 function kiosk(p, mats) {

@@ -1,3 +1,4 @@
+import { smoothBonus } from './ride.js'
 import { controls } from './simulation.js'
 
 const lessons = [
@@ -25,7 +26,7 @@ const lessons = [
     id: 'foot',
     key: 'Space',
     title: 'Foot brake',
-    text: 'Hold the pedal to slow the wheels. It brakes more gently than the track brake. Use it to finish a stop, or use both brakes on steep hills.',
+    text: `Hold the pedal to slow the wheels. Use both brakes on steep hills. As the street levels out, ease off the lever and finish on the pedal for a smooth stop (+${smoothBonus}).`,
     shortcut: 'Hold Space to brake',
   },
 ]

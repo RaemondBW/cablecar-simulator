@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { routes, buildLine } from '../src/lines.js'
+import { stopLayout } from '../src/stops.js'
 import { frontage } from '../src/architecture.js'
 
 function lots(line, b, dir) {
@@ -65,4 +66,18 @@ test('Nob Hill landmarks face California Street in east-to-west order', () => {
     )
     assert.ok(lots(line, b, -1).plan.every((l) => !buildings.includes(l.kind)))
   }
+})
+
+test('Hyde stops have distinct corners that stay consistent across route lengths', () => {
+  const short = buildLine(routes[0])
+  const layouts = short.stops.slice(0, -1).map((stop) => {
+    const match = full.stops.find((b) => b.cross === stop.cross && b.street === stop.street)
+    for (const side of [-1, 1]) assert.deepEqual(stopLayout(stop, side), stopLayout(match, side))
+    return stopLayout(stop, 1)
+  })
+  assert.equal(layouts[0].destination, 'LOMBARD STREET')
+  assert.equal(layouts[1].feature, 'flowers')
+  assert.equal(layouts[2].feature, 'bench')
+  assert.equal(layouts[3].destination, 'AQUATIC PARK')
+  assert.ok(layouts[2].groups > layouts[1].groups)
 })

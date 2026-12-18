@@ -106,13 +106,14 @@ test('carrying a clamped grip into the California bumper damages the cable and s
   r.started = true
   step(r, 1, { KeyW: 1 })
   assert.equal(r.dropped, true)
-  assert.ok(r.penalty >= 40)
+  assert.equal(r.score, -100)
   assert.equal(r.fault.cause, 'Forced cable release')
   assert.equal(r.equipment.damage.Powell, 1)
   assert.ok(r.equipment.wear > 0)
   step(r, 4, { KeyW: 1 })
   r.crewAssist()
   assert.equal(r.ended, 'Service suspended')
+  assert.equal(r.score, -100)
   assert.equal(r.v, 0)
   assert.ok(r.dropped && !r.grip)
 })
@@ -333,17 +334,17 @@ test('a harder pull stops sooner, pitches the cab forward, rebounds and settles'
   assert.ok(pulls[2].rebound < -0.003)
 })
 
-test('passengers react to actual braking and the penalty applies to that stop', () => {
+test('passengers react to rough braking without charging for damage', () => {
   const r = rollingCar()
   r.s = r.next.d - 4
   const stop = r.next.d
   step(r, 2, { track: 1 })
   assert.equal(r.served, 1)
   assert.equal(r.ride.count, 1)
-  assert.equal(r.score, Math.round(100 - 8 * Math.abs(stop - r.s) - 15))
+  assert.equal(r.score, Math.round(100 - 8 * Math.abs(stop - r.s)))
   step(r, 3, { track: 1 })
   assert.equal(r.ride.count, 1)
-  assert.equal(r.penalty, 0)
+  assert.equal(r.damageLog.length, 0)
   assert.equal(r.ride.lean, 0)
   const resisting = rollingCar()
   resisting.grip = 1
@@ -457,6 +458,8 @@ test('driving straight through a red signal hits a crossing car at Ellis', () =>
   assert.equal(r.traffic[0].light, 'red')
   assert.equal(r.crash.street, 'Ellis St')
   assert.equal(r.crash.speed, 9.5)
+  assert.equal(r.score, -100)
+  assert.equal(r.damageLog[0].where, 'Ellis St')
 })
 
 test('a car above 37 mph stays on a straight grade until it reaches the bump', () => {

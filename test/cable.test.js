@@ -55,6 +55,7 @@ test('loaded slip at rest gets hot, loses traction and takes the car out of serv
   assert.equal(r.grip, 0)
   assert.equal(r.fault.cause, 'Rope damaged by slip')
   assert.equal(r.equipment.damage.Powell, 1)
+  assert.equal(r.score, -100)
   assert.equal(r.atTurntable, false)
 })
 test('full drop clears the bumper, upright jaws still cause a forced release', () => {
@@ -66,6 +67,7 @@ test('full drop clears the bumper, upright jaws still cause a forced release', (
     drive(r, 0.15)
     assert.equal(r.dropped, true)
     assert.equal(r.equipment.damage.Powell > 0, !drop)
+    assert.equal(r.score, drop ? 0 : -28)
     assert.equal(r.equipment.wear > 0, !drop)
     assert.equal(r.fault, null)
     assert.equal(r.drifting, true)
@@ -129,6 +131,7 @@ test('a moving car misses the pickup and cannot automatically regrip beyond the 
   drive(r, 0.75, { KeyW: 1 })
   assert.ok(r.dropped && r.v > 0 && !r.grip)
   assert.deepEqual(r.equipment.faults, ['Missed pickup at Jackson'])
+  assert.equal(r.score, 0)
   r.crewAssist()
   assert.ok(r.dropped)
   drive(r, 2, { track: 1 })

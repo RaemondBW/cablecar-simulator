@@ -61,6 +61,7 @@ try {
     await page.mouse.move(x, y + travel, { steps: 5 })
   }
   await stage('sound')
+  assert.ok(await page.locator('#scoreboard').isHidden())
   assert.equal(await page.locator('#sound.target').count(), 1)
   assert.ok(await page.locator('#continue').isHidden())
   assert.equal(await page.evaluate(() => gongs.length), 0)
@@ -149,6 +150,13 @@ try {
   await page.waitForSelector('dialog[open]', { timeout: 6000 })
   assert.equal(await page.textContent('dialog h2'), 'Slot brake set')
   await page.getByText('Choose a run', { exact: true }).click()
+  const visibleRuns = page.locator('[data-runs] .option:visible')
+  assert.deepEqual(await visibleRuns.evaluateAll((buttons) => buttons.map((b) => b.dataset.action)), [
+    'run1', 'run2', 'run3',
+  ])
+  await page.getByRole('radio', { name: 'Routes' }).focus()
+  await page.keyboard.press('ArrowLeft')
+  assert.equal(await visibleRuns.count(), 5)
   await page.click('[data-action="tutorial"]')
   await stage('sound')
   await page.click('#playMuted')
@@ -163,7 +171,10 @@ try {
     await page.keyboard.press('a')
     await page.waitForSelector('body.danger', { state: 'attached', timeout: 30000 })
     await page.waitForFunction(() => parseFloat(document.querySelector('#mph').textContent) > 18)
+    assert.equal(await page.textContent('#score'), '0')
     await page.waitForSelector('body.wreck.airborne', { state: 'attached', timeout: 30000 })
+    assert.equal(await page.textContent('#score'), '-100')
+    assert.equal(await page.textContent('#scoreChange'), '−100 Derailment')
     await page.waitForSelector('body.wreck:not(.airborne)', { state: 'attached' })
     await page.waitForSelector('dialog[open]')
     assert.equal(await page.textContent('dialog h2'), 'Car derailed')
@@ -204,6 +215,10 @@ try {
     await page.waitForFunction(() => window.played.some((d) => d > 1.8 && d < 2.1))
     await page.mouse.up()
     await waitValue('#brake', '0%')
+    assert.equal(await page.textContent('#score'), '0')
+    await page.click('#scoreboard')
+    assert.match(await page.textContent('dialog'), /Smooth stopMissed \+25/)
+    await page.click('dialog .primary')
     console.log('Quarter grip, half brake, easing off, rough stop caption and voice OK')
   }
   await page.click('#route')
@@ -219,6 +234,7 @@ try {
   }
   if (process.argv.includes('--service')) {
     await page.click('#route')
+    await page.getByRole('radio', { name: 'Practice' }).check()
     await page.click('[data-action=letgo]')
     await page.click('#inspect')
     await page.click('[data-action=adjust0]')
@@ -231,6 +247,9 @@ try {
     await page.keyboard.up('w')
     assert.equal(await page.textContent('dialog h2'), 'Service suspended')
     assert.match(await page.textContent('dialog'), /Forced cable release/)
+    assert.equal(await page.textContent('#score'), '-100')
+    assert.equal(await page.textContent('#scoreChange'), '−100 Cable damage')
+    assert.match(await page.textContent('dialog'), /−100 for damage/)
     assert.equal(await page.locator('.condition meter').nth(2).getAttribute('value'), '1')
     await page.click('dialog .primary')
     await page.keyboard.down('w')

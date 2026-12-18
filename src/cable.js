@@ -4,6 +4,10 @@ import { deckDistance } from './track.js'
 export const MPH = 2.236936292
 export const ROPE = 9.5 / MPH
 
+// Count each started percent once, even for very small initial scrapes.
+// Ignore floating-point noise at whole percentages such as 0.28 * 100.
+export const damagePercent = (damage) => Math.ceil(damage * 100 - 1e-10)
+
 // Coordinates are in the outbound distance system. Markers and pickup
 // windows are fitted to the simulator's level intersections, not surveyed.
 // SFMTA Rules 10.24–25, 10.37 and the museum's Powell crossing description.

@@ -709,7 +709,7 @@ export function fleet(parent, t) {
   function instances(geometry, material, capacity = 120) {
     const obj = new T.InstancedMesh(geometry, material, capacity)
     obj.count = 0
-    obj.castShadow = material === materials.paint
+    obj.castShadow = material === materials.paint || material === materials.glass
     obj.receiveShadow = true
     obj.frustumCulled = false
     obj.instanceMatrix.setUsage(T.DynamicDrawUsage)
@@ -727,6 +727,7 @@ export function fleet(parent, t) {
     ),
   )
   const rims = [5, 7].map((n) => instances(wheel(n), materials.trim, 480))
+  for (const wheels of rims) wheels.castShadow = true
   const local = new T.Object3D(),
     matrix = new T.Matrix4(),
     point = new T.Vector3(),
@@ -743,7 +744,8 @@ export function fleet(parent, t) {
     add(transform, kind, shade, eye, travel = 0, braking = false, blink = 0) {
       point.setFromMatrixPosition(transform)
       point.y += 0.85
-      if (sceneBounds.planes.some((p) => p.distanceToPoint(point) < -2.7)) return
+      // Keep cars just outside the frame when their shadows can still reach it.
+      if (sceneBounds.planes.some((p) => p.distanceToPoint(point) < -4.5)) return
       const distant = point.distanceToSquared(eye) > 57 ** 2
       for (const obj of models[distant ? 1 : 0][kind]) {
         if (obj.material === materials.left && blink !== -1 && blink !== 2) continue

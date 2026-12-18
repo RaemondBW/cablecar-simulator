@@ -25,12 +25,22 @@ export async function view(canvas) {
   const sun = new T.DirectionalLight(0xffeed2, 2.83)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
-  Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 2, far: 140 })
+  const reach = 46
+  Object.assign(sun.shadow.camera, {
+    left: -reach,
+    right: reach,
+    top: reach,
+    bottom: -reach,
+    near: 1,
+    far: 180,
+  })
   // Keep static shadows on a fixed light-space texel grid as the cab moves.
-  const sunlight = new T.Vector3(-22, 57, 37)
-  const right = new T.Vector3().crossVectors(sun.up, sunlight).normalize()
-  const up = new T.Vector3().crossVectors(sunlight, right).normalize()
-  const texel = 68 / sun.shadow.mapSize.x
+  // A single southwest sun. All world shadows point northeast regardless
+  // of travel direction, the turntable angle, or where the driver looks.
+  const sunlight = new T.Vector3()
+  const right = new T.Vector3()
+  const up = new T.Vector3()
+  const texel = (2 * reach) / sun.shadow.mapSize.x
   sun.shadow.normalBias = 0.028
   sun.shadow.bias = -0.00007
   sun.shadow.radius = 2
@@ -59,6 +69,11 @@ export async function view(canvas) {
       if (line !== run.line) {
         world?.dispose()
         line = run.line
+        // The California route starts westbound. Its local -Z axis is west.
+        sunlight.set(-22, 57, 37).multiplyScalar(1.25)
+        if (line.route.street === 'California') sunlight.applyAxisAngle(sun.up, -Math.PI / 2)
+        right.crossVectors(sun.up, sunlight).normalize()
+        up.crossVectors(sunlight, right).normalize()
         world = city(scene, line, t)
       }
       const p = line.track.point(run.s, run.branch),
@@ -118,7 +133,7 @@ export async function view(canvas) {
       camera.rotateY(look)
       camera.rotateX(nod - 0.067)
       const target = line.track.point(
-        turn ? (run.direction > 0 ? line.end : 0) : run.s + run.direction * 19,
+        turn ? (run.direction > 0 ? line.end : 0) : run.s + run.direction * 25,
         run.branch,
       )
       if (overlook) {

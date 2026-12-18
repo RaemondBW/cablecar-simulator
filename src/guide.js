@@ -1,3 +1,5 @@
+import { damagePercent } from './cable.js'
+
 // Simplified section through a bottom grip, viewed along the street slot.
 export function gripDemo(run) {
   const state = run.dropped ? 0 : !run.grip ? 1 : run.grip < 0.99 ? 2 : 3
@@ -44,8 +46,7 @@ export function gripDemo(run) {
 // simulator's inspection limits, not real service measurements.
 export function inspection(run, controls = true) {
   const e = run.equipment
-  const gauge = (name, value) => {
-    const n = Math.round(100 * value)
+  const gauge = (name, value, n = Math.round(100 * value)) => {
     return (
       '<div class="condition"><strong>' +
       name +
@@ -60,7 +61,7 @@ export function inspection(run, controls = true) {
   const summary = [
     gauge('Grip heat', e.heat),
     gauge('Grip die wear', e.wear),
-    ...ropes.map((name) => gauge(name + ' cable damage', e.damage[name])),
+    ...ropes.map((name) => gauge(name + ' cable damage', e.damage[name], damagePercent(e.damage[name]))),
     gauge('Track block wear', e.trackWear),
     gauge('Wheel shoe wear', e.wheelWear),
   ].join('')

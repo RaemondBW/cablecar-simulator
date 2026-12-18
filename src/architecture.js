@@ -498,7 +498,6 @@ function park(p, mats, cache, w, g) {
       const h = 9 + Math.sin(j) * 3
       const z = -9 - (j % 4) * 4
       plane(terrace, mats.tree, 0, h * 0.5, z, h * 1.28, h)
-      plane(terrace, mats.shade, 0, 0.23, z, 5, 6).rotation.x = -Math.PI / 2
     }
     const shrub = 1.3 + Math.cos(j * 7.7) * 0.6
     plane(terrace, mats.tree, 0, 0.3, -3, 6, shrub * 2)

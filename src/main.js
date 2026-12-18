@@ -1,7 +1,8 @@
 import { clock, punctualityBonus, tolerance } from './schedule.js'
 import { Turntable, RimStroke } from './turntable.js'
 import { BellPull } from './bell.js'
-import { complaints, comfortCost } from './ride.js'
+import { complaints, smoothBonus } from './ride.js'
+import { scoreboard, scoreBreakdown, pointsLost } from './scoreboard.js'
 import { LeverGuide } from './tutorial.js'
 import { gripDemo, inspection, incident } from './guide.js'
 import './style.css'
@@ -13,6 +14,7 @@ import {
   Pause,
   BookOpen,
   BellRing,
+  Trophy,
   Volume2,
   VolumeX,
   MoveDownRight,
@@ -41,6 +43,7 @@ const icons = () =>
       Pause,
       BookOpen,
       BellRing,
+      Trophy,
       Volume2,
       VolumeX,
       MoveDownRight,
@@ -105,8 +108,7 @@ function passenger(index) {
   const el = $('#passenger')
   el.hidden = index == null
   if (el.hidden) return
-  el.querySelector('small').textContent =
-    'Passenger · Rough stop' + (run.slot ? '' : '  −' + comfortCost + ' pts')
+  el.querySelector('small').textContent = 'Passenger · Rough stop'
   el.querySelector('span').textContent = '“' + complaints[index] + '”'
   passengerTimer = setTimeout(() => passenger(), 3200)
 }
@@ -135,7 +137,9 @@ function event(name, points, strength) {
   if (name === 'request') say('Stop requested · ' + (run.next.landmark ?? run.next.name))
   if (name === 'stop') {
     const result = run.schedule?.history.at(-1)
-    say((result ? result.status + ' · ' : '') + 'Boarding  +' + points + ' pts', 2850)
+    const smooth = result?.score.smoothBonus
+    const timing = result?.score.timeBonus ? 'On time +' + result.score.timeBonus : result?.status
+    say([smooth ? 'Smooth stop +' + smooth : 'Boarding', timing].filter(Boolean).join(' · '), 3150)
   }
   if (name === 'missed') say('Stop missed · ' + run.next.name)
   if (name === 'pickup') say('Cable pickup · Pull the grip')
@@ -499,7 +503,10 @@ function advice() {
   if (!r.slot && Math.abs(r.speed) >= 13) return 'Runaway · Hold <b>D</b> + <b>Space</b> now'
   if (emergencyPull > 0) return 'Keep pulling down for an emergency stop'
   if (r.slot) return 'Emergency slot brake applied'
-  if (r.boarding) return r.next ? 'Boarding · Wait for clearance' : 'End of the line · Unloading'
+  if (r.boarding) {
+    const stop = r.stops[r.index - 1]
+    return (r.next ? 'Boarding at ' : 'Unloading at ') + (stop.landmark ?? stop.name)
+  }
   if (r.speed < -0.2) return 'Rolling back · Hold <b>D</b> + <b>Space</b>'
   const lead = r.street.lead
   if (lead && lead.distance < 15 && lead.car.speed < Math.max(1, r.v + 0.3)) {
@@ -549,9 +556,19 @@ function advice() {
   if (r.speed > 10.5) return 'Slow down · Hold <b>D</b> and <b>Space</b>'
 
   if (r.speed > 0.08 && d < (r.dropped ? 10.6 : 10)) {
+    // Leave room for the pedal to build pressure. Only suggest easing off
+    // when pedal braking alone can stop inside the boarding zone.
+    const pedal = 10600 / r.mass + 9.81 * r.grade
+    const releaseTime = r.grip / 1.65
+    if (pedal > 0 && r.v * (0.25 + releaseTime) + r.v ** 2 / (2 * pedal) < d + 4) {
+      if (r.grip > 0.01) return 'Release the grip · Finish on the pedal'
+      return r.track > 0.1
+        ? 'Ease off the lever · Hold <b>Space</b>'
+        : 'Hold <b>Space</b> for a smooth stop'
+    }
     return r.grip > 0.01
       ? 'Let go of the grip and hold <b>D</b> to brake'
-      : 'Hold <b>Space</b> to finish the stop'
+      : 'Use both brakes · Hold <b>D</b> + <b>Space</b>'
   }
   if (r.dropped) {
     if (d < 38 && r.speed > 2 && !r.rang) return 'Press <b>B</b> to warn the stop'
@@ -717,6 +734,8 @@ $('#cableCue').onclick = () => {
   const action = $('#cableCue').dataset.action
   if (action) press(action)
 }
+const updateScore = scoreboard($('#scoreboard'))
+$('#scoreboard').onclick = () => menu('score')
 function hud() {
   const r = run,
     n = r.next,
@@ -728,6 +747,7 @@ function hud() {
   $('#next').classList.toggle('inZone', Math.abs(r.remaining) <= 5)
   $('#stop').textContent = n?.name ?? 'Terminus'
   const plan = r.schedule
+  updateScore(r)
   $('#schedule').hidden = !plan?.next
   if (plan?.next) {
     const pace = plan.getPace(r.remaining, r.boarding)
@@ -884,28 +904,49 @@ function option(action, ico, label, detail = '', primary = false) {
     '</span></button>'
   )
 }
-function lessonOption() {
+function lessonOptions() {
   return (
-    option(
-      'tutorial',
-      'play',
-      tutorial ? 'Restart tutorial' : 'Driving tutorial',
-      'Check the bell sound, then try the grip and both brakes while parked.',
-    ) +
-    option(
-      'table',
-      'rotate-ccw',
-      'Turntable practice',
-      'Push the car onto the table, then sweep around the rim.',
-    ) +
-    option(
-      'marketTable',
-      'rotate-ccw',
-      'Powell & Market turnaround',
-      'Turn the car downtown and depart up Powell Street.',
-    ) +
-    option('bell', 'bell-ring', 'Bell practice', 'Play the contest bell by hand.')
+    option('tutorial', 'play', tutorial ? 'Restart tutorial' : 'Driving tutorial', 'Sound, grip and brakes') +
+    option('table', 'rotate-ccw', 'Waterfront turntable', 'Push and turn the car at the Wharf') +
+    option('marketTable', 'rotate-ccw', 'Powell & Market turnaround', 'Turn the car and head up Powell')
   )
+}
+function guideOptions() {
+  return lessonOptions() + option('bell', 'bell-ring', 'Bell practice', 'Play the contest bell by hand.')
+}
+function runPicker() {
+  const fullLines = routes
+    .map((route, i) => {
+      if (route.short || route.practice) return ''
+      const stops = route.rows.filter((row) => row[2] !== false).length - 1
+      const ends = route.street === 'California' ? 'Drumm → Van Ness' : `${route.from} → ${route.to}`
+      return option('run' + i, 'tram-front', route.name, `${ends} · ${stops} stops`)
+    })
+    .join('')
+  const groups = {
+    Routes: fullLines,
+    Chapters:
+      option('run0', 'tram-front', 'Hyde Street descent', 'Four stops to the Wharf') +
+      option('lombard', 'map-pin', 'Lombard Street', 'See the eight switchbacks from above') +
+      option('downtown', 'map-pin', 'Union Square', 'Three stops to the downtown turntable') +
+      option('bends', 'route', 'Both turns', 'Turn onto Jackson, then Hyde') +
+      option('run4', 'tram-front', 'Cable crossing', 'Powell & Pine → Jackson & Mason'),
+    Traffic:
+      option('traffic', 'route', 'Street traffic · Union Square', 'Watch for a delivery rider and the 38R') +
+      option('cutIn', 'route', 'Left turn · Hyde at Green', 'Brake for a driver crossing the rails') +
+      option('waymo', 'bell-ring', 'Waymo · Powell at Ellis', 'Ring the bell to clear the track'),
+    Practice:
+      lessonOptions() +
+      option('letgo', 'hand', 'Let-go drill · California', 'Drop the cable and coast toward Jackson') +
+      option('hill', 'tram-front', 'Uphill start · Powell at Pine', 'Recover from a rollback'),
+  }
+  const filters = Object.keys(groups).map((name, i) =>
+    `<label><input type="radio" name="runGroup" value="${name}" ${i ? '' : 'checked'}>${name}</label>`,
+  )
+  const panels = Object.entries(groups).map(([name, items], i) =>
+    `<div data-runs="${name}" ${i ? 'hidden' : ''}>${items}</div>`,
+  )
+  return `<div class="runGroups" role="radiogroup" aria-label="Run type">${filters.join('')}</div>${panels.join('')}`
 }
 function scorecard(plan) {
   const rows = plan.history
@@ -989,7 +1030,10 @@ function menu(type) {
   const end = !!run.ended
   let title = '',
     body = ''
-  if (type === 'equipment') {
+  if (type === 'score') {
+    title = 'Score breakdown'
+    body = scoreBreakdown(run) + option('resume', 'play', end ? 'Back to results' : 'Resume', '', true)
+  } else if (type === 'equipment') {
     title = 'Grip & cable'
     body = inspection(run) + option('resume', 'play', 'Back to the car', '', true)
   } else if (type === 'schedule') {
@@ -1017,12 +1061,13 @@ function menu(type) {
   } else if (type === 'help') {
     title = 'Operator’s guide'
     body =
-      lessonOption() +
+      guideOptions() +
       `<p>Drive from the grip person’s position. Drag to look around or inspect the foot pedal. Drag a lever down and hold it, or hold its key. Let go to ease off.</p>
   <h3>Take the cable</h3><p>Hold <b>W</b> or pull the center lever down. Start with a short pull and increase pressure gradually. The parked brake eases off as you pull. A light squeeze transmits less force and can slip downhill. Hold enough pressure to match the cable at 9.5 mph. Slide the handle forward to ease off. On desktop, drag up on the W or D shortcut or hold Shift with either key for half travel. On mobile, drag the metal handles directly.</p>
   <h3>Ring the gong</h3><p>Pull the hanging wooden handle on the right or press <b>B</b> near a stop for 25 extra points. Tap twice, press <b>Shift + B</b> or use <b>×2</b> for two strikes. Right-click to ring while holding the grip. For a roll, keep hold of the rope, lift, then snap down again. A faster pull sounds louder. Select <b>Bell practice</b> in this guide to see the mechanism. Only you sound the bell. Watch the screen for stop requests and departure clearance.</p>
+  <h3>Check your score</h3><p>Tap the trophy to review stop awards and damage. Cable damage, equipment failures and crashes take points immediately, even below zero. Speed alone costs nothing. Earn +${smoothBonus} by easing the brakes for a gentle finish without a passenger complaint.</p>
   <h3>Keep to the schedule</h3><p>Tap the clock by the next stop for the whole timetable. It shows elapsed time and the next due time. The pace estimate compares your position with the plan. Arrive within ${tolerance} seconds of each target for ${punctualityBonus} extra points. The game allows time for boarding and traffic. Always brake for red lights.</p>
-  <h3>Make a stop</h3><p>As the street levels out, release the grip. Pull the right lever down or hold <b>D</b> for track braking. Hold Foot brake or <b>Space</b> to finish smoothly. The pedal is gentler than the track brake. On steep descents, use both together. Try half travel first and ease off just before stopping. A sharp stop will throw you forward and cost ${comfortCost} points on that stop if a passenger complains. In regular driving you can overlap the controls. The cable runs freely between the jaws. When the distance turns green, stop within 16 feet of the crossing with the grip released. The crew secures the car during boarding.</p>
+  <h3>Make a stop</h3><p>As the street levels out, release the grip. Pull the right lever down or hold <b>D</b> for track braking. Hold Foot brake or <b>Space</b> to finish smoothly. The pedal is gentler than the track brake. On steep descents, use both together. Try half travel first and ease off just before stopping. A sharp stop can throw you forward. A passenger complaint cancels the smooth-stop bonus. In regular driving you can overlap the controls. The cable runs freely between the jaws. When the distance turns green, stop within 16 feet of the crossing with the grip released. The crew secures the car during boarding.</p>
   <h3>Protect the cable</h3><p>Close the jaws gradually, then hold firmly at cable speed. If you exceed 9.5 mph, release the grip and use the brakes. Pulling back on a faster car scrapes the moving rope. This is called skinning. Holding a stopped car with the grip partly closed heats and wears the metal faces, called dies. Use the brakes to hold at stops. Approach turns and switch points at half cable speed.</p>
   <p>Tap the grip meter or press <b>G</b> for an inspection. Worn or overheated dies lose traction. The crew stops service for severe damage. These are simulated effects for play.</p>
   <h3>Let go and take rope</h3><p>An upright lever leaves the rope in the jaws. At a let-go, push the center lever fully forward, tap the drop prompt or press <b>X</b> before the marker. Missing it can force the rope out and damage both grip and cable.</p>
@@ -1036,81 +1081,10 @@ function menu(type) {
       option('resume', 'play', 'Back to the car', '', true)
   } else if (type === 'routes') {
     title = 'Choose a run'
-    body =
-      option(
-        'run1',
-        'tram-front',
-        'Powell–Hyde · Full line',
-        'Powell & Market → Jackson → Hyde & Beach · 27 stops',
-      ) +
-      option(
-        'lombard',
-        'tram-front',
-        'Powell–Hyde · Lombard Street',
-        'Tap View Lombard Street for the eight switchbacks, then drive down Hyde.',
-      ) +
-      option(
-        'downtown',
-        'tram-front',
-        'Powell–Hyde · Union Square',
-        'Drive the last three stops to Powell & Market and turn the car around.',
-      ) +
-      option(
-        'traffic',
-        'route',
-        'Street traffic · Union Square',
-        'Follow a car up Powell, watch for a delivery rider and stop for the 38R at Geary.',
-      ) +
-      option(
-        'cutIn',
-        'route',
-        'Left turn · Hyde at Green',
-        'Brake for a driver cutting across the rails, then watch for traffic passing a Waymo.',
-      ) +
-      option(
-        'waymo',
-        'bell-ring',
-        'Waymo · Powell at Ellis',
-        'Ring the bell to clear a double-parked Waymo, then drive to the Wharf.',
-      ) +
-      option(
-        'bends',
-        'route',
-        'Powell–Hyde · Both turns',
-        'Start just before the left onto Jackson. Continue west to the right onto Hyde.',
-      ) +
-      option(
-        'letgo',
-        'hand',
-        'Let-go drill · California',
-        'Approach the marker, drop the cable and coast toward Jackson.',
-      ) +
-      option(
-        'hill',
-        'tram-front',
-        'Uphill start · Powell at Pine',
-        'Release the brake to roll back, then try to recover.',
-      ) +
-      lessonOption() +
-      routes
-        .map((route, i) =>
-          i === 1
-            ? ''
-            : option(
-                'run' + i,
-                'tram-front',
-                route.name + ' · ' + route.run,
-                route.from +
-                  ' → ' +
-                  route.to +
-                  ' · ' +
-                  (route.rows.filter((r) => r[2] !== false).length - 1) +
-                  ' stops',
-              ),
-        )
-        .join('')
+    body = runPicker()
   } else {
     title = run.ended || 'Run paused'
+    const lost = run.schedule ? pointsLost(run) : 0
     const reason = {
       'Service suspended': run.fault ? incident(run) : '',
       'Traffic collision': run.crash && trafficReport(run.crash),
@@ -1147,7 +1121,9 @@ function menu(type) {
       run.terminal +
       '</p><p><b>' +
       run.score +
-      ' points</b> · ' +
+      ' points</b>' +
+      (lost ? ` · <b class="lost">−${lost} for damage</b>` : '') +
+      '</p><p>' +
       run.served +
       ' stops served · ' +
       run.misses +
@@ -1163,8 +1139,9 @@ function menu(type) {
           : '<p>' + (reason[run.ended] || 'You’ve reached the end of the line.') + '</p>'
         : option('resume', 'play', 'Resume', '', true) +
           option('equipment', 'hand', 'Grip & cable', 'Inspect wear and damage or adjust the grip.') +
-          lessonOption() +
+          guideOptions() +
           option('help', 'book-open', 'Operator’s guide')) +
+      (run.schedule ? option('score', 'trophy', 'Score breakdown', 'Stop awards and damage charges') : '') +
       (run.schedule
         ? option('schedule', 'route', 'View schedule', 'Due times and actual arrivals')
         : '') +
@@ -1192,6 +1169,11 @@ function menu(type) {
 dialog.oncancel = (e) => {
   e.preventDefault()
   resume()
+}
+dialog.onchange = (e) => {
+  if (e.target.name !== 'runGroup') return
+  for (const panel of dialog.querySelectorAll('[data-runs]'))
+    panel.hidden = panel.dataset.runs !== e.target.value
 }
 dialog.onclick = (e) => {
   const a = e.target.closest('button')?.dataset.action

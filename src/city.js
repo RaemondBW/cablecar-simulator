@@ -9,6 +9,7 @@ import {
   turntableCrew,
   turntableCamera,
 } from './powell.js'
+import { streetStop } from './stops.js'
 import { frontage, streetscape } from './architecture.js'
 import { curbActivity, streetPose } from './streetTraffic.js'
 import { muniBus, courier } from './transit.js'
@@ -44,24 +45,6 @@ function strip(parent, line, mat, start, end, x, w, y, repeat = 6) {
   geo.setIndex(index)
   geo.computeVertexNormals()
   mesh(parent, geo, mat).castShadow = false
-}
-function shadowMaterial() {
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 128
-  const ctx = canvas.getContext('2d')
-  ctx.filter = 'blur(9px)'
-  ctx.fillRect(18, 18, 92, 92)
-  const m = new T.MeshBasicMaterial({
-    map: new T.CanvasTexture(canvas),
-    transparent: true,
-    depthWrite: false,
-    opacity: 0.77,
-  })
-  return m
-}
-function shadow(p, m, w, l, y = 0.045) {
-  const sh = plane(p, m, 0, y, 0, w, l)
-  sh.rotation.x = -Math.PI / 2
 }
 const metal = 0x354039
 function lamp(p, dir) {
@@ -113,8 +96,6 @@ export function city(scene, line, t) {
   // the masonry behind the panels supplies their solid shadow.
   const facade = (map) => new T.MeshStandardMaterial({ map, vertexColors: true })
   const mats = {
-    shade: shadowMaterial(),
-
     glazing: new T.MeshStandardMaterial({
       color: 0x557484,
       transparent: true,
@@ -181,7 +162,6 @@ export function city(scene, line, t) {
     if (crooked) {
       paving(mats)
       lombard(group(p, middle, 0, 0), mats, (car, kind, shade) => {
-        shadow(car, mats.shade, 3.4, 6)
         car.updateWorldMatrix(true, false)
         block.parked.push({ matrix: car.matrixWorld.clone(), kind, shade })
       })
@@ -403,6 +383,16 @@ export function city(scene, line, t) {
             1.994,
           )
         }
+      if (b.stop && !mall && !taylor && (dir > 0 || i > 0)) {
+        const corner = start + dir * (b.turn ? 24 : 10)
+        const anchor = (along, across) => {
+          const o = place(block, line, corner + dir * along, edge + dir * across, false)
+          o.position.y += 0.17
+          if (dir < 0) o.rotateY(Math.PI)
+          return o
+        }
+        streetStop(anchor, b, dir, mats, signCache)
+      }
       // The east side of Powell opens into Union Square between Geary and Post.
       const lots = frontage(b, dir, hi - lo)
       if (lots[0].kind === 'square') {
@@ -427,7 +417,6 @@ export function city(scene, line, t) {
       const spot = curbActivity(line, i, dir)
       function parked(s, kind, shade) {
         const p = place(block, line, s, edge - dir * 1.35)
-        shadow(p, mats.shade, 3.45, 6.11)
         if (dir < 0) p.rotateY(Math.PI)
         p.updateMatrix()
         block.parked.push({ matrix: p.matrix, kind, shade })
@@ -453,8 +442,6 @@ export function city(scene, line, t) {
         if (lots[0].kind === 'barn' && s < lo + 12) continue
         const p = place(block, line, s, edge + dir * (1.1 + random()), false)
         const h = 5.4 + random() * 4.8
-        const base = place(block, line, s, edge + dir * 1.46)
-        shadow(base, mats.shade, 2.5, 2.5, 0.18)
         cyl(p, 0x554336, 0, 0.96, 0, 0.155, 2.05, 9, 0.81)
         for (const angle of [-0.52, 0.83]) {
           const tree = plane(p, mats.tree, 0, h * 0.48 + 0.98, 0, h * 1.06, h)
@@ -462,7 +449,8 @@ export function city(scene, line, t) {
         }
       }
 
-      for (let s = lo + 1; s < hi; s += 38) lamp(place(block, line, s, edge + dir * 0.57, false), dir)
+      for (let s = lo + (b.stop ? 6 : 1); s < hi - 4; s += 38)
+        lamp(place(block, line, s, edge + dir * 0.57, false), dir)
       if (!cityCenter && dir === 1 && start < line.end) {
         for (let s = lo + 16; s < hi && s + 41 < line.end; s += 41) {
           const post = place(block, line, s, edge + dir * 0.61, false)
@@ -480,17 +468,7 @@ export function city(scene, line, t) {
           }
         }
       }
-      if (b.stop) {
-        const p = place(block, line, start + 4, edge - dir * 0.14, false)
-        cyl(p, 0x5c5547, 0, 1.89, 0, 0.046, 3.78)
-        cyl(p, 0xe2b32c, 0, 2.16, 0, 0.051, 1.48)
-        if (!signCache[i]) signCache[i] = sign(b.name, '#284631', '#fff')
-        plane(p, signCache[i], -dir * 0.48, 3.54, 0, 1.42, 0.37)
-        plane(p, mats.stop, 0, 2.79, 0.055, 0.75, 0.265)
-        plane(p, signCache[i], -dir * 0.48, 3.54, -0.025, 1.42, 0.37).rotation.y = Math.PI
-        plane(p, mats.stop, 0, 2.79, -0.055, 0.75, 0.265).rotation.y = Math.PI
-      }
-      if (i > 0 || dir === -1 || line.route.short) {
+      if (!b.stop && (i > 0 || dir === -1 || line.route.short)) {
         const s = lo + 2 + random() * 2,
           p = place(block, line, s, edge + dir * 1.25, false)
         const k = Math.floor(random() * 4),
@@ -568,10 +546,7 @@ export function city(scene, line, t) {
     batch(poles)
     const cars = traffic.map(({ bus }) => {
       const o = group(base)
-      if (bus) {
-        shadow(o, mats.shade, 4.29, 15.95)
-        o.roll = muniBus(o, mats, bus)
-      } else shadow(o, mats.shade, 3.45, 6.11)
+      if (bus) o.roll = muniBus(o, mats, bus)
       return o
     })
     return { base, heads, cars }
@@ -579,20 +554,11 @@ export function city(scene, line, t) {
   const couriers = []
   function riderView() {
     const o = group(root)
-    shadow(o, mats.shade, 1.53, 2.85)
     o.ride = courier(o, mats)
     return o
   }
   const roadCar = new T.Object3D()
-  const tireShadows = new T.InstancedMesh(
-    new T.PlaneGeometry(3.45, 6.11).rotateX(-Math.PI / 2).translate(0, 0.044, 0),
-    mats.shade,
-    120,
-  )
-  tireShadows.frustumCulled = false
-  root.add(tireShadows)
   function drawTraffic(run, turn, eye) {
-    tireShadows.count = 0
     let riders = 0
     for (const lane of run.street.lanes) {
       for (const group of [lane.cars, lane.waiting, lane.doubles, lane.turning]) {
@@ -622,13 +588,10 @@ export function city(scene, line, t) {
             car.braking,
             blink ? car.indicator : 0,
           )
-          if (roadCar.position.distanceToSquared(eye) < 110 ** 2)
-            tireShadows.setMatrixAt(tireShadows.count++, roadCar.matrix)
         }
       }
     }
     for (; riders < couriers.length; riders++) couriers[riders].visible = false
-    tireShadows.instanceMatrix.needsUpdate = true
     for (const crossing of run.traffic) {
       const { block, light, cars } = crossing
       let view = trafficViews.get(block)
@@ -658,11 +621,9 @@ export function city(scene, line, t) {
     const rotor = turntableDeck(base, mats, terminal === 0)
     const tram = cableCar(rotor, mats, line.route, 27)
     tram.rotation.y = Math.PI
-    shadow(tram, mats.shade, 3.9, 10.5)
     return { base, rotor, tram, crew: turntableCrew(base) }
   }
   const other = cableCar(root, mats, line.route, 19)
-  shadow(other, mats.shade, 3.8, 10.1)
   // A switch target and steel tongues move together. The selected
   // branch stays latched while travelling, including during rollback.
   const switches = []
@@ -818,7 +779,6 @@ export function city(scene, line, t) {
       }
     },
     dispose() {
-      tireShadows.dispose()
       autos.dispose()
       root.traverse((o) => o.geometry?.dispose())
       scene.remove(root, sky)

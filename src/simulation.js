@@ -1,9 +1,10 @@
 import { Schedule, dwell } from './schedule.js'
+import { StopScore, incidentCost } from './scoring.js'
 import { StreetTraffic } from './streetTraffic.js'
 import { crossings } from './traffic.js'
-import { Ride, comfortCost, complaints } from './ride.js'
+import { Ride, complaints } from './ride.js'
 import { buildLine, clamp } from './lines.js'
-import { Equipment, cablePlan, MPH, ROPE } from './cable.js'
+import { Equipment, cablePlan, damagePercent, MPH, ROPE } from './cable.js'
 export { MPH, ROPE }
 const approach = (value, target, step) => value + clamp(target - value, -step, step)
 
@@ -30,16 +31,16 @@ export class Run {
       index: 1,
       served: 0,
       score: 0,
+      damageLog: [],
       misses: 0,
       dropped: false,
       warned: false,
-      rang: false,
       ended: '',
       crash: null,
       best: 0,
       started: false,
       crewEffort: 0,
-      penalty: 0,
+      stopScore: new StopScore(),
     })
     this.street = new StreetTraffic(line, this.traffic, direction)
     this.equipment = new Equipment()
@@ -82,6 +83,27 @@ export class Run {
     while (this.toPickup < -5) this.rope = this.zones.shift().to
     this.schedule = new Schedule(this, ROPE)
   }
+  get rang() {
+    return this.stopScore.rang
+  }
+  chargeDamage(label, amount = incidentCost, where = this.next?.name ?? this.terminal) {
+    if (!amount || !this.schedule) return
+    this.score -= amount
+    const last = this.lastDamage
+    if (last?.label === label && last.where === where && this.time - last.time < 3) {
+      last.amount += amount
+      last.time = this.time
+    } else {
+      this.lastDamage = { label, amount, where, time: this.time }
+      this.damageLog.push(this.lastDamage)
+    }
+  }
+  chargeGripDamage(before, fault) {
+    const after = this.equipment.damage[this.rope]
+    if (after > before) this.chargeDamage('Cable damage', damagePercent(after) - damagePercent(before))
+    // A destroyed rope has already been charged in full.
+    if (fault && after < 1) this.chargeDamage('Grip failure')
+  }
   get terminal() {
     return this.direction > 0 ? this.line.route.to : this.line.route.from
   }
@@ -103,6 +125,7 @@ export class Run {
       next.street = this.street
     }
     next.equipment = this.equipment
+    next.damageLog = this.damageLog.slice()
     next.branch = branch
     next.street.setBranch(branch)
     next.ride.count = this.ride.count
@@ -177,9 +200,10 @@ export class Run {
     const z = this.zone
     if (!z || this.v <= 0 || (z.mark - before) * this.direction < 0 || this.toMarker > 0 || this.dropped)
       return
+    const damage = this.equipment.damage[this.rope]
     const fault = this.equipment.forced(this.rope, this.grip, this.v, z.name)
+    this.chargeGripDamage(damage, fault)
     this.drop()
-    this.penalty += 40
     this.emit('forced')
     if (fault) this.fail(fault)
   }
@@ -201,7 +225,7 @@ export class Run {
   bell(count = 1, strength) {
     this.emit('gong', count, strength)
     this.street.ring(this)
-    if (this.remaining < 42 && this.remaining >= -5) this.rang = true
+    if (this.remaining < 42 && this.remaining >= -5) this.stopScore.rang = true
   }
   emergency() {
     if (this.slot || this.boarding || this.fault) return
@@ -288,7 +312,7 @@ export class Run {
   rideMotion(dt, before) {
     const braking = this.slot || this.track > 0 || this.foot > 0
     if (this.ride.step(dt, before, this.v, braking && this.passengers > 0)) {
-      this.penalty += comfortCost
+      this.stopScore.rough = true
       this.emit('complaint', (this.ride.count - 1) % complaints.length)
     }
   }
@@ -321,6 +345,7 @@ export class Run {
     const nearest = this.line.blocks.reduce((a, b) =>
       Math.abs(b.d - this.s) < Math.abs(a.d - this.s) ? b : a,
     )
+    this.chargeDamage(cause === 'traffic' ? 'Collision' : 'Derailment', incidentCost, nearest.name)
     this.crash = {
       cause,
       speed: Math.abs(this.speed),
@@ -402,6 +427,10 @@ export class Run {
     if (this.boarding > 0) {
       this.equipment.cool(dt)
       this.rideMotion(dt, 0)
+      // The car is secured at rest. Take up the hand brake progressively
+      // before lifting off the pedal instead of teleporting both controls.
+      this.track = approach(this.track, 1, 1.6 * dt)
+      if (this.track >= 0.35) this.foot = approach(this.foot, 0, 3 * dt)
       this.boarding = Math.max(0, this.boarding - dt)
       if (this.next && !this.boarding) this.emit('clear')
       if (!this.boarding && !this.next) this.ended = 'Terminus reached'
@@ -444,7 +473,11 @@ export class Run {
     this.checkTrack()
     if (this.crash) return
     const brakeFault = this.equipment.brakeWork(Math.abs(this.s - before), this.track, this.foot)
-    if (brakeFault) return this.fail(brakeFault)
+    if (brakeFault) {
+      this.chargeDamage('Brake failure')
+      return this.fail(brakeFault)
+    }
+    const damage = this.equipment.damage[this.rope]
     const fault = this.equipment.slide(
       dt,
       this.rope,
@@ -455,6 +488,7 @@ export class Run {
       !this.parked && (this.track > 0.1 || this.foot > 0.1),
       this.grip > previousGrip,
     )
+    this.chargeGripDamage(damage, fault)
     if (fault) return this.fail(fault)
     this.checkMarker(before)
     if (this.fault) return
@@ -462,12 +496,9 @@ export class Run {
     // empty and require a stopped crew recovery beyond the pickup.
     if (this.dropped && this.toPickup < -5) {
       this.equipment.faults.push('Missed pickup at ' + this.zone.location)
-      this.penalty += 30
       this.rope = this.zones.shift().to
       this.emit('missedPickup')
     }
-    if (this.equipment.warning === 'Skinning cable') this.penalty += 8 * dt
-    if (this.speed > this.limit + 0.2) this.penalty += dt * 2
     if (this.v < 0) return
     if (this.remaining < 38 && !this.warned) {
       this.emit('request')
@@ -483,32 +514,31 @@ export class Run {
       Math.abs(this.remaining) <= 5 &&
       (this.track > 0.15 || this.foot > 0.3)
     ) {
-      this.track = 1
       this.parked = true
-      this.foot = 0
       this.boarding = dwell
       this.advance(true)
     }
   }
   advance(served) {
+    const row = this.schedule?.next
     const onTimeBonus = this.schedule?.record(served) ?? 0
+    const result = this.stopScore.finish(served, this.remaining, onTimeBonus, this.ride.smooth)
+    if (row) {
+      row.score = result
+      row.scoredAt = this.time
+    }
     if (served) {
-      const bonus = Math.max(
-        0,
-        Math.round(100 - 8 * Math.abs(this.remaining) + (this.rang ? 25 : 0) - this.penalty),
-      )
       this.served++
-      this.score += bonus + onTimeBonus
+      this.score += result.points
       this.passengers = 12 + ((this.served * 7) % 35)
-      this.emit('stop', bonus + onTimeBonus)
+      this.emit('stop', result.points)
     } else {
       this.misses++
       this.emit('missed')
     }
     this.index++
     this.warned = false
-    this.rang = false
-    this.penalty = 0
+    this.stopScore = new StopScore()
     if (!this.next && !served) this.ended = 'Terminus missed'
   }
 }
